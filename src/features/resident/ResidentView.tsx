@@ -4,6 +4,7 @@
 
 import { useState } from 'react'
 import { Call911Button } from '../../components/Call911Button'
+import { FloodSituation } from '../flood/FloodSituation'
 import { LeaveByCard, NeedCard } from '../../components/Countdown'
 import { PrepBanner } from '../../components/PrepBanner'
 import { Banner, Button, EmptyState } from '../../components/ui'
@@ -63,6 +64,7 @@ export function ResidentView({ ctx }: { ctx: ViewCtx }) {
           My power is out
         </Button>
         <Call911Button />
+        <FloodSituation ctx={ctx} />
       </div>
     )
   }
@@ -123,6 +125,7 @@ export function ResidentView({ ctx }: { ctx: ViewCtx }) {
         </div>
       )}
       <Call911Button />
+      <FloodSituation ctx={ctx} />
 
       {critical.map((n) => (
         <NeedCard key={n.need} need={n} inOutage large />
