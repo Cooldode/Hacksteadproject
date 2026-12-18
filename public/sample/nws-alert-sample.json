@@ -1,0 +1,29 @@
+{
+  "_note": "SAMPLE DATA for Porchlight demo mode. Shaped like a response from https://api.weather.gov/alerts/active?point=LAT,LON but NOT a real alert. Text is written by the Porchlight team, not the National Weather Service.",
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "id": "sample-winter-storm-warning",
+      "type": "Feature",
+      "geometry": null,
+      "properties": {
+        "id": "sample-winter-storm-warning",
+        "areaDesc": "Sample County, MI",
+        "sent": "2026-12-14T09:00:00-05:00",
+        "effective": "2026-12-14T09:00:00-05:00",
+        "expires": "2026-12-15T19:00:00-05:00",
+        "status": "Actual",
+        "messageType": "Alert",
+        "category": "Met",
+        "severity": "Severe",
+        "certainty": "Likely",
+        "urgency": "Expected",
+        "event": "Winter Storm Warning",
+        "senderName": "SAMPLE (not a real NWS office)",
+        "headline": "SAMPLE: Winter Storm Warning in effect through Tuesday evening. Freezing rain and ice could bring down trees and power lines.",
+        "description": "SAMPLE ALERT FOR DEMO. Mixed precipitation with ice accumulation is expected. Power outages are possible.",
+        "instruction": "SAMPLE ALERT FOR DEMO. Prepare for power outages."
+      }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+# AI usage log
+
+Hackstead rules: AI tools are allowed, and the submission must say which tools were used and what the team wrote itself. Keep this file honest and specific. After every task, add a line.
+
+## Important: what this repository is
+
+This codebase is a **reference implementation generated almost entirely by Claude (Anthropic)** in one session on Dec 11, 2026, from the team's spec (`SPEC.md`). The team's plan is to **not submit it as-is**, and to build their own version, using this one for ideas.
+
+If any code, text, or design from this repository ends up in the team's submission, say so in the Devpost description and in your own AI_USAGE.md (for example: "Our escalation rules were adapted from an AI-generated reference implementation").
+
+## Log
+
+| Date | What AI generated | What the team wrote or changed |
+|---|---|---|
+| Dec 11, 2026 | Claude (chat) helped refine the project idea and draft spec v1 and v2 (`SPEC.md`). | The team chose the problem, theme fit, and personas, and reviewed the spec. |
+| Dec 11, 2026 | Claude generated the Phase 0 commands and `vite.config.ts`. | (team to fill in) |
+| Dec 11, 2026 | Claude reviewed spec v2 and found three escalation bugs and a live-mode reachability problem (see README, "Why this differs from spec v2"). | Team accepted the recommended fixes. |
+| Dec 11, 2026 | Claude generated **the entire reference app**: all of `src/` (logic, tests, UI, demo engine, sync), `supabase/migrations/20261211000000_init.sql` and its tests, `scripts/test-sql.sh`, icons (`public/favicon.svg`, PNGs), the sample NWS alert JSON, `README.md`, `SOURCES.md`, and this file. Claude also looked up and checked the sources listed in `SOURCES.md`. | None yet. |
+| Dec 11, 2026 | Claude tested the demo on the team's iPhone (through Xcode's Device Hub), found and fixed a bug (`crypto.randomUUID` missing on plain-http pages), and made demo mode never dial 911 or phone numbers. | Team provided the device and ran the local server. |
+| Dec 17, 2026 | Claude ran live mode end to end against a local Supabase stack (5 simulated phones), fixed a database rule that blocked linking a resident at household creation (plus a test), added local-Supabase scripts and config, GitHub Actions CI, and pushed the code to the team's private repo. Commits are authored as "Claude" so the history shows what AI wrote. | Team created the GitHub repo. |
+
+## Tools used
+
+- Claude (Anthropic): spec drafting and review, code generation, source lookup.
+- Open-source libraries: React, Vite, TypeScript, Tailwind CSS, vite-plugin-pwa (Workbox), Dexie, dexie-react-hooks, Leaflet, react-leaflet, supabase-js, Vitest, fake-indexeddb.
+- Services: OpenStreetMap tiles, National Weather Service API, Supabase (live mode only).

@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+/* Porchlight palette: warm amber accent on a calm dark background. */
+@theme {
+  --color-porch-50: #fffbeb;
+  --color-porch-100: #fef3c7;
+  --color-porch-200: #fde68a;
+  --color-porch-300: #fcd34d;
+  --color-porch-400: #fbbf24;
+  --color-porch-500: #f59e0b;
+  --color-porch-600: #d97706;
+  --color-night-950: #0c0a09;
+  --color-night-900: #1c1917;
+  --color-night-800: #292524;
+  --color-night-700: #44403c;
+  --color-night-600: #57534e;
+  --color-night-400: #a8a29e;
+  --color-night-200: #e7e5e4;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-night-950);
+  color: var(--color-night-200);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Visible focus for keyboard users. */
+:focus-visible {
+  outline: 3px solid var(--color-porch-300);
+  outline-offset: 2px;
+}
+
+.leaflet-container {
+  background: #1c1917;
+  font: inherit;
+}
