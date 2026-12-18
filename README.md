@@ -68,11 +68,11 @@ The pure depth code is in `src/flood/` (`referenceObjects.ts` holds approximate 
 | Command | What it checks | Needs |
 |---|---|---|
 | `npm run lint` | oxlint (0 warnings) | – |
-| `npm test` | 64 Vitest tests: time-left and leave-by math, cylinder helper, escalation rules (including regressions for the spec v2 bugs), the whole demo story on the logic level, sync outbox, soft deletes | – |
+| `npm test` | 95 Vitest tests: time-left and leave-by math, cylinder helper, escalation rules (including regressions for the spec v2 bugs and emergencies with the power on), the whole demo story on the logic level, sync outbox, soft deletes, flood depth math, photo cleaning | – |
 | `npm run build` | Type check + production build with service worker | – |
 | `npm run test:sql` | All migrations + Row Level Security tests (who can see/change what, address reveal rules, soft delete) on a throwaway Postgres | PostgreSQL 15+ server tools (`brew install postgresql@16` / `apt install postgresql`) |
-| `npm run e2e` | 7 browser tests × 2 engines (Chrome on a Pixel 7, WebKit/Safari on an iPhone 14): full story, never dials in demo, unreachable, area outage, reset, offline reload, WCAG 2.1 A/AA accessibility | Once: `npm run e2e:install` |
-| `npm run e2e:live` | 3 live-mode tests with up to 5 simulated phones on a **local Supabase**: sync, airplane-mode outbox, address privacy, escalation over (fast-forwarded) time, unreachable phone, removing a device syncs | Docker + `npm run db:start` |
+| `npm run e2e` | 10 browser tests × 2 engines (Chrome on a Pixel 7, WebKit/Safari on an iPhone 14): full story, never dials in demo, unreachable, area outage, reset, offline reload, WCAG 2.1 A/AA accessibility, Flood button (alert with the power on, photo location data removed, stop-sign depth) | Once: `npm run e2e:install` |
+| `npm run e2e:live` | 4 live-mode tests with up to 5 simulated phones on a **local Supabase**: sync, airplane-mode outbox, address privacy, escalation over (fast-forwarded) time, unreachable phone, removing a device syncs, Flood alert reaches caregiver and captain (the test blocks the 911 link) | Docker + `npm run db:start` |
 
 **CI:** every push and pull request runs lint, unit tests, build, SQL tests, and the browser tests (`.github/workflows/ci.yml`). The heavier live-mode tests run on demand: GitHub → **Actions** → **Live mode tests (local Supabase)** → **Run workflow**.
 
@@ -241,6 +241,7 @@ Resident screens use 64px+ tap targets, 20px+ text, and at most 3 actions. Every
 
 - **Dec 11**: real iPhone 14 over Wi-Fi: full story passed; found and fixed the http-only `crypto.randomUUID` bug; made demo mode never dial.
 - **Dec 17**: local Supabase (CLI 3.7, Postgres 17, real auth + realtime), up to 5 simulated phones. Found and fixed: the database refused a caregiver linking the resident while creating the household. Added: synced deletes, escalation over fast-forwarded time (missed check-in → caregiver timeout → neighbor; dead phone → Unreachable), offline reload in live mode, leave + rejoin, accessibility fixes (0 WCAG A/AA violations), browser tests in CI.
+- **Dec 18**: reviewed and tested PR #1 (Flood button). Found and fixed: a Flood tap with the power on alerted nobody while telling the resident his contacts were alerted; water halfway up a stop sign read as ~38 cm ("high" confidence) because the sign's 5–7.5 ft mounting height was ignored (now 189–269 cm, "medium"); the resident's own Flood tap showed "A neighbor is calling 911 for you"; the Flood panel closed when the power state changed. Added browser and live-mode Flood tests.
 
 ## Project layout
 

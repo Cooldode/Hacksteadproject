@@ -223,3 +223,35 @@ test('removing a device in Setup removes it on the resident\'s phone', async ({ 
   await expect(walt.page.getByRole('heading', { name: 'Mobility' })).toHaveCount(0, { timeout: 30_000 })
   await expect(walt.page.getByRole('heading', { name: 'Oxygen' })).toBeVisible()
 })
+
+test('Flood with the power on reaches the caregiver and captain (911 link blocked in the test)', async ({ browser }) => {
+  const denise = await phone(browser)
+  const code = await startNeighborhood(denise.page, 'Denise')
+  const walt = await phone(browser)
+  await join(walt.page, 'Walt T.', code, 'Resident')
+  await expect(walt.page.getByText('Welcome, Walt T.')).toBeVisible({ timeout: 20_000 })
+  const maria = await phone(browser)
+  await join(maria.page, 'Maria', code, 'Caregiver')
+  await setUpWalt(maria.page, walt.page)
+
+  // Live mode's Flood button is a real tel:911 link. The test browser must never follow it.
+  const dialed: string[] = []
+  walt.page.on('framenavigated', (f) => f.url().startsWith('tel:') && dialed.push(f.url()))
+  await walt.page.evaluate(() =>
+    document.addEventListener('click', (e) => {
+      if ((e.target as Element).closest('a[href^="tel:"]')) e.preventDefault()
+    }, true),
+  )
+  const flood = walt.page.getByRole('link', { name: 'Flood' })
+  await expect(flood).toHaveAttribute('href', 'tel:911')
+  await flood.click()
+
+  await expect(walt.page.getByText(/You reported an emergency\. Maria can see it in Porchlight/)).toBeVisible()
+  await expect(walt.page.getByText('The power is on.')).toBeVisible()
+  await expect(maria.page.getByText(/Walt T\. reported an emergency/)).toBeVisible({ timeout: 30_000 })
+  await expect(denise.page.getByText('Emergency: 911').first()).toBeVisible({ timeout: 30_000 })
+
+  await maria.page.getByRole('button', { name: /Close this case/ }).click()
+  await expect(walt.page.getByText(/You reported an emergency/)).toHaveCount(0, { timeout: 30_000 })
+  expect(dialed).toEqual([])
+})
