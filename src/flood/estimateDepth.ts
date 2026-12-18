@@ -107,16 +107,20 @@ function evaluate(obs: ReferenceObservation): { contribution?: Contribution; pro
   }
 
   const fraction = clamp01((bottom - obs.waterlineY) / obs.boundingBox.height)
-  const confidence = confidenceFor(fraction)
-  if (confidence === 'low') {
+  const fromFraction = confidenceFor(fraction)
+  if (fromFraction === 'low') {
     return { problem: `${spec.label}: too little of the object is above or below water.` }
   }
+  // A mounted object (a sign) starts above the road: add its mounting height.
+  // Without this, water halfway up a stop sign read as ~38 cm instead of ~2.5 m.
+  const cap = spec.maxConfidence ?? 'high'
+  const confidence = CONFIDENCE_RANK[fromFraction] > CONFIDENCE_RANK[cap] ? cap : fromFraction
   return {
     contribution: {
       type: obs.type,
       box: obs.boundingBox,
-      minCm: spec.minCm * fraction,
-      maxCm: spec.maxCm * fraction,
+      minCm: (spec.mountMinCm ?? 0) + spec.minCm * fraction,
+      maxCm: (spec.mountMaxCm ?? 0) + spec.maxCm * fraction,
       confidence,
       submergedFraction: fraction,
     },

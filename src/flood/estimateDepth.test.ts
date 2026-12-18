@@ -50,9 +50,24 @@ describe('estimateDepth: single reference object', () => {
   })
 
   it('reports medium confidence when the waterline is near an end of the object', () => {
-    const result = estimateDepth([obs('stop_sign', 0.4, 0.85)])
+    const result = estimateDepth([obs('car_tire', 0.4, 0.85)])
     expect(result.confidence).toBe('medium')
     expect(result.depth_min_cm).not.toBeNull()
+  })
+
+  it('adds a stop sign\'s mounting height: water at a sign is at least 5 ft deep', () => {
+    // Water halfway up the sign face. Before the fix this read 37-40 cm, "high".
+    const result = estimateDepth([obs('stop_sign', 0.4, 0.5)])
+    expect(result.depth_min_cm).toBe(189) // 152 + 74 * 0.5
+    expect(result.depth_max_cm).toBe(268.5) // 229 + 79 * 0.5
+    expect(result.confidence).toBe('medium') // mounting height varies, so never "high"
+  })
+
+  it('never reports less than the sign\'s lowest mounting height for a stop sign', () => {
+    for (const f of [0.15, 0.3, 0.6, 0.85]) {
+      const r = estimateDepth([obs('stop_sign', 0.4, f)])
+      expect(r.depth_min_cm).toBeGreaterThanOrEqual(152)
+    }
   })
 
   it('returns Unable to estimate for low confidence (too little above or below water)', () => {

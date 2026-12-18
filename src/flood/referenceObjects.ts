@@ -12,6 +12,16 @@ export interface ReferenceObjectSpec {
   minCm: number
   /** APPROXIMATE largest typical height/diameter, in cm. */
   maxCm: number
+  /**
+   * For objects mounted above the road (signs): APPROXIMATE height of the
+   * object's bottom edge above the road, in cm. Water that reaches the object
+   * is already at least this deep, so it is added to the depth. Omit for
+   * objects that stand on the road (tires, people, curbs).
+   */
+  mountMinCm?: number
+  mountMaxCm?: number
+  /** Highest confidence this object can give (a wide mounting range caps it). */
+  maxConfidence?: 'high' | 'medium'
   /** What to put the box around in the photo. */
   measureHint: string
   /** Plain reminder that this is an approximation. */
@@ -32,8 +42,14 @@ export const REFERENCE_OBJECTS: Record<ReferenceObjectType, ReferenceObjectSpec>
     label: 'Stop sign',
     minCm: 74,
     maxCm: 79,
-    measureHint: 'The sign face only, not the pole. Box the square sign face.',
-    note: 'APPROXIMATE side length of a standard 30 in (76 cm) stop-sign face.',
+    // US sign rules (MUTCD 2A.18): bottom of a roadside sign at least 5 ft
+    // (152 cm) in rural areas and 7 ft (213 cm) where there are sidewalks or
+    // parking; many agencies mount up to about 7.5 ft (229 cm).
+    mountMinCm: 152,
+    mountMaxCm: 229,
+    maxConfidence: 'medium',
+    measureHint: 'The sign face only, not the pole. Box the sign face. Water at a stop sign is already 5 feet deep or more.',
+    note: 'APPROXIMATE: 30 in (76 cm) sign face, mounted with its bottom about 5 to 7.5 ft (152 to 229 cm) above the road.',
   },
   adult: {
     id: 'adult',
