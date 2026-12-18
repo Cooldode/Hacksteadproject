@@ -6,6 +6,7 @@
 // what would happen instead.
 
 import { useEffect, useState } from 'react'
+import { EMERGENCY_CALL_TARGET } from '../lib/emergency'
 import { useIsDemo } from '../state/demoContext'
 
 export function Call911Button({ compact = false }: { compact?: boolean }) {
@@ -34,7 +35,7 @@ export function Call911Button({ compact = false }: { compact?: boolean }) {
     )
   }
   return (
-    <a href="tel:911" className={cls}>
+    <a href={EMERGENCY_CALL_TARGET} className={cls}>
       Call 911
     </a>
   )

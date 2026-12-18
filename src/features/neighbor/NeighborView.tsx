@@ -7,6 +7,7 @@ import { Call911Bar, PhoneLink } from '../../components/Call911Button'
 import { useIsDemo } from '../../state/demoContext'
 import { Banner, Button, Card, EmptyState, SectionTitle, StateBadge, Tabs } from '../../components/ui'
 import { addEvent } from '../../db/repo'
+import { DEMO_EMERGENCY_NOTE, EMERGENCY_CALL_TARGET, triggerEmergency } from '../../lib/emergency'
 import { formatDistance } from '../../lib/geo'
 import type { HouseholdModel } from '../../lib/householdModel'
 import type { EventType, HouseholdPrivate } from '../../lib/types'
@@ -114,6 +115,7 @@ function ActiveCheck({ ctx, m }: { ctx: ViewCtx; m: HouseholdModel }) {
 
   const report = (type: EventType, n = '') =>
     addEvent(ctx.db, { group_id: h.group_id, household_id: h.id, actor_member_id: ctx.me.id, type, note: n })
+  const emergencyBase = { group_id: h.group_id, household_id: h.id, actor_member_id: ctx.me.id }
 
   return (
     <Card className="border-violet-600">
@@ -170,15 +172,15 @@ function ActiveCheck({ ctx, m }: { ctx: ViewCtx; m: HouseholdModel }) {
           {demo ? (
             <button
               type="button"
-              onClick={() => void report('result_emergency_911', 'Demo: no real call was made')}
+              onClick={() => void triggerEmergency(ctx.db, emergencyBase, DEMO_EMERGENCY_NOTE)}
               className="flex min-h-11 items-center justify-center rounded-xl bg-red-600 px-4 font-bold text-white"
             >
               Emergency: calling 911 (demo, won't dial)
             </button>
           ) : (
             <a
-              href="tel:911"
-              onClick={() => void report('result_emergency_911')}
+              href={EMERGENCY_CALL_TARGET}
+              onClick={() => void triggerEmergency(ctx.db, emergencyBase)}
               className="flex min-h-11 items-center justify-center rounded-xl bg-red-600 px-4 font-bold text-white"
             >
               Emergency: calling 911
