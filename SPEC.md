@@ -411,3 +411,4 @@ These were applied in the reference implementation. Details and reasons are in R
 8. **Demo autopilot**: simulated residents check in on time, so only Walt's story escalates.
 9. **Server-side `synced_at`** for pulling, so a device with a wrong clock can't hide changes. Times are bigint milliseconds.
 10. **Privacy guards** beyond v2: caregiver/resident links are guarded, reveals require an active outage, and reveals are logged.
+11. **Synced deletes.** Removing a device or contact sets `deleted = true` (migration `20261217000000_soft_delete.sql`), so the removal reaches other phones.

@@ -6,15 +6,26 @@
 - It's built for **patchy** connectivity. The countdown, leave-by time, plan, and Call 911 work with zero signal. Alerts go out when any signal returns. If someone can't be reached, it says "unreachable" instead of guessing.
 - It works with existing tools (Emergency SOS, Medical ID, Smart911, utility medical programs) instead of rebuilding them.
 
-> Built for Hackstead: Winterfest (theme: Winter Emergency Services). All demo data is fictional. Not a medical device. Estimates only.
+> Built for Hackstead: Winterfest (theme: Winter Emergency Services). All demo data is fictional. Not a medical device. Estimates only. Security is demo-grade (see [Privacy](#privacy-enforced-by-the-database-not-just-hidden-in-the-ui)).
+
+**Contents:** [Quick start](#quick-start) · [Try the demo](#try-the-demo) · [Testing](#testing) · [Live mode](#live-mode-optional-for-syncing-real-phones) · [Deploy](#deploy-vercel) · [How it works](#how-it-works) · [Known limitations](#known-limitations-honest-list) · [Acceptance tests](#acceptance-tests-spec-section-15) · [Project layout](#project-layout)
 
 ---
 
-## Try it
+## Quick start
 
-Open the public link and tap **Try the demo**. No signup, no backend. A fictional neighborhood near Gaylord, MI loads on your device.
+Requires **Node 22.12+**.
 
-The demo bar at the top lets one person see every side:
+```bash
+npm install
+npm run dev        # http://localhost:5173, also reachable from phones on your Wi-Fi
+```
+
+Open it and tap **Try the demo**. No accounts, no backend, no `.env` needed.
+
+## Try the demo
+
+A fictional neighborhood near Gaylord, MI loads on your device. The bar at the top lets one person see every side:
 
 | Tab | Who | What you see |
 |---|---|---|
@@ -23,40 +34,35 @@ The demo bar at the top lets one person see every side:
 | Jordan | Neighbor 3 houses down, first aid, generator | Wellness-check requests, address revealed only after accepting |
 | Denise | Block captain (CERT) | Map, priority list with reasons, counters, verify neighbors |
 
-**Demo mode never dials.** Call 911 and the (fictional) phone numbers show a note instead of opening the dialer, so nobody calls 911 by accident while trying the demo. Live mode uses real `tel:` links (a person still has to confirm the call).
-
-The yellow hint line tells you the next step. The short version:
-1. Demo controls, **Simulate outage**. Set speed to **60×**.
+The yellow hint line always tells you the next step. The short version:
+1. Demo controls → **Simulate outage**. Set speed to **60×**.
 2. **Skip Walt's check-in**. Switch to **Maria**: she's alerted.
 3. Wait about 15 seconds (the 15-minute caregiver timeout at 60×). Switch to **Jordan**: wellness-check request.
-4. **Accept**, and only now Walt's (fictional) address and access notes appear. Tap **Checked: OK**.
+4. **Accept**. Only now do Walt's (fictional) address and access notes appear. Tap **Checked: OK**.
 5. Maria and Denise see it resolved. Then try **Walt's phone goes silent** and **Simulate area network outage**.
 
-## Run it locally
+**Demo mode never dials.** Call 911 and the (fictional) phone numbers show a note instead of opening the dialer, so nobody calls 911 by accident while trying the demo. Live mode uses real `tel:` links (the phone still asks the person to confirm).
 
-Requires Node 22+.
+---
 
-```bash
-npm install
-npm run dev          # http://localhost:5173 (also on your LAN, for testing on a phone)
-npm test             # 63 unit + story + sync tests (Vitest)
-npm run test:sql     # Supabase schema + Row Level Security tests (needs Postgres 16 installed)
-npm run lint         # oxlint
-npm run build        # production build in dist/ (includes the service worker)
-npm run preview      # serve the production build
-```
+## Testing
+
+| Command | What it checks | Needs |
+|---|---|---|
+| `npm run lint` | oxlint (0 warnings) | – |
+| `npm test` | 64 Vitest tests: time-left and leave-by math, cylinder helper, escalation rules (including regressions for the spec v2 bugs), the whole demo story on the logic level, sync outbox, soft deletes | – |
+| `npm run build` | Type check + production build with service worker | – |
+| `npm run test:sql` | All migrations + Row Level Security tests (who can see/change what, address reveal rules, soft delete) on a throwaway Postgres | PostgreSQL 15+ server tools (`brew install postgresql@16` / `apt install postgresql`) |
+| `npm run e2e` | 7 browser tests × 2 engines (Chrome on a Pixel 7, WebKit/Safari on an iPhone 14): full story, never dials in demo, unreachable, area outage, reset, offline reload, WCAG 2.1 A/AA accessibility | Once: `npm run e2e:install` |
+| `npm run e2e:live` | 3 live-mode tests with up to 5 simulated phones on a **local Supabase**: sync, airplane-mode outbox, address privacy, escalation over (fast-forwarded) time, unreachable phone, removing a device syncs | Docker + `npm run db:start` |
+
+**CI:** every push and pull request runs lint, unit tests, build, SQL tests, and the browser tests (`.github/workflows/ci.yml`). The heavier live-mode tests run on demand: GitHub → **Actions** → **Live mode tests (local Supabase)** → **Run workflow**.
 
 ### Testing on a real phone over Wi-Fi
 
-`npm run dev` (or `npm run preview`) listens on your network. On a phone on the same Wi-Fi, open `http://<your-computer-name>.local:5173` (or the IP Vite prints). Over plain http the app works, but there's no service worker, so no offline mode or install. Test those on the HTTPS Vercel link. (Lesson learned: `crypto.randomUUID()` doesn't exist on plain-http pages, so IDs use a `getRandomValues` fallback.)
+`npm run dev` (or `npm run preview`) listens on your network. On a phone on the same Wi-Fi, open `http://<your-computer-name>.local:5173` (or the IP Vite prints). Over plain http the app works, but there's no service worker, so no offline mode or install. Test those on the HTTPS Vercel link. (Lesson learned on a real iPhone: `crypto.randomUUID()` doesn't exist on plain-http pages, so IDs use a `getRandomValues` fallback.)
 
-GitHub Actions (`.github/workflows/ci.yml`) runs lint, unit tests, the build, and the database tests on every push and pull request.
-
-## Deploy (Vercel)
-
-1. Push to GitHub (public repo).
-2. Vercel, **Add New Project**, import the repo. Framework preset: Vite. Build: `npm run build`. Output: `dist`.
-3. Don't set any environment variables if you only want the demo. The public link then never contacts a backend (acceptance test 4e).
+---
 
 ## Live mode (optional, for syncing real phones)
 
@@ -69,20 +75,33 @@ npm run db:start      # first run downloads Supabase's Docker images (a few minu
 npm run db:status     # shows API URL and the anon key
 ```
 
-Create `.env.local` with `VITE_SUPABASE_URL=http://127.0.0.1:54321` and `VITE_SUPABASE_ANON_KEY=<anon key from db:status>`, then `npm run dev`. The migration in `supabase/migrations/` is applied automatically, and anonymous sign-ins are already on in `supabase/config.jsonc`. To test with phones on the same Wi-Fi, use your laptop's address instead of 127.0.0.1 in `.env.local`. `npm run db:reset` wipes and reapplies the schema; `npm run db:stop` shuts it down.
+Create `.env.local`:
+
+```
+VITE_SUPABASE_URL=http://127.0.0.1:54321
+VITE_SUPABASE_ANON_KEY=<anon key from db:status>
+```
+
+Then `npm run dev`. The migrations in `supabase/migrations/` are applied automatically, and anonymous sign-ins are already on in `supabase/config.jsonc`. For phones on the same Wi-Fi, use your laptop's address instead of 127.0.0.1. `npm run db:reset` wipes and reapplies the schema; `npm run db:stop` shuts it down.
 
 ### Option B: Supabase cloud (for the deployed Vercel link)
 
 1. Create a Supabase project (free plan).
-2. SQL Editor: paste and run `supabase/migrations/20261211000000_init.sql`.
+2. SQL Editor: run each file in `supabase/migrations/` **in order** (oldest first).
 3. Authentication settings: turn on **Allow anonymous sign-ins**.
-4. Put the Project URL and **anon** key in `.env.local` and in Vercel's environment variables (Project Settings, Environment Variables), then redeploy. Never put the `service_role` / secret key in the app.
+4. Put the Project URL and **anon** key in `.env.local` and in Vercel's environment variables (Project Settings → Environment Variables), then redeploy. The anon key is meant to be public; Row Level Security protects the data. **Never** put the `service_role` / secret key in the app.
 
 ### Using it
 
-The landing page shows a small "Live mode" link once the two variables are set. On phone 1: **Start a neighborhood** (you become block captain). Share the join code. On other phones: **Join with a code** as resident, caregiver, or neighbor. The captain verifies neighbors in **Neighbors**. To test a wellness check without waiting for a missed check-in, have the resident tap **I need help** (or the caregiver tap **Ask a neighbor to check now**).
+The landing page shows a small "Live mode" link once the two variables are set. On phone 1: **Start a neighborhood** (you become block captain). Share the join code. On other phones: **Join with a code** as resident, caregiver, or neighbor. The caregiver links the resident's phone in **Setup**. The captain verifies neighbors in **Neighbors**. To test a wellness check without waiting for a missed check-in, have the resident tap **I need help** (or the caregiver tap **Ask a neighbor to check now**).
 
 Note: the Supabase free plan can pause a project after a period of low activity. That's why the public link runs demo mode with no backend.
+
+## Deploy (Vercel)
+
+1. Vercel → **Add New Project** → import this repo (Vercel can import private repos). Framework preset: Vite. Build: `npm run build`. Output: `dist`.
+2. For demo only, set **no** environment variables. The public link then never contacts a backend (acceptance test 4e).
+3. Devpost needs a **public** repo link: make the repo you submit public before the deadline.
 
 ---
 
@@ -99,6 +118,7 @@ UI ──reads/writes──▶ Dexie (IndexedDB) ◀──push/pull──▶ syn
 - `src/sync/` is the only code that talks to Supabase, and it's loaded lazily. The demo bundle contains no Supabase code at all.
 - **Flushing on iOS**: Safari has no Background Sync API, so the outbox is flushed on the `online` event, on visibility/focus, after every local write, and every 15 s while the app is open. "Online" means a Supabase request actually succeeded, not `navigator.onLine`.
 - **Conflicts**: almost everything is append-only events with client IDs, so conflicts are rare. Editable records use last-write-wins on `updated_at` (a server trigger ignores an older edit that arrives late). Clients pull by a **server-set** `synced_at`, so a phone with a wrong clock can't hide its changes. If the server refuses one row, it's marked `rejected` so it can't block the outbox forever.
+- **Deletes** (removing a device or contact in Setup) are synced as `deleted = true`, because a real delete would never leave the phone.
 - No CRDT library. We'd only add Yjs/Automerge if we actually hit a conflict problem.
 
 ### Time remaining, leave-by, cylinders (`src/lib/`)
@@ -159,10 +179,14 @@ Each row shows *why* it's ranked there, e.g. "Missed the 3:30pm check-in · No c
 
 - Anything public (board posts, map, the household row) has coordinates rounded to 3 decimals (about 100 m). The server rounds member and group locations too.
 - Exact location, address, access notes, and landline live only in `household_private`. That table has Row Level Security **on with no policies**, so there's no direct read or write.
-- The only way to read it is `get_household_private()`, which answers for the household's caregiver or resident, or for a **verified** neighbor in the same group who **accepted a wellness check in the last 12 hours during an active outage**. Every reveal to a neighbor is written to `reveal_log`, which the captain can read.
-- Guards: you can't make yourself caregiver of someone else's household, link yourself as their resident, verify yourself, change your role, or post an event as someone else. `npm run test:sql` checks all of this against a real Postgres.
+- The only way to read it is `get_household_private()`, which answers for the household's caregiver or resident, or for a **verified** neighbor in the same group who **accepted a wellness check in the last 12 hours during an active outage**. Every reveal to a neighbor is written to `reveal_log`, which only the captain can read.
+- Guards: you can't make yourself caregiver of someone else's household, link a non-resident (or yourself) as their resident, verify yourself, change your role, or post an event as someone else. `npm run test:sql` checks this against a real Postgres, and `npm run e2e:live` checks it through the real Supabase API.
 
 **Limit (say this if a judge asks):** this is demo-grade. Anyone with the join code can join, and the captain's "verify" is a simulated trust model. A verified neighbor can record an "accept" for any household during an outage. Real deployment would need real identity and an audit process.
+
+### Accessibility
+
+Resident screens use 64px+ tap targets, 20px+ text, and at most 3 actions. Every screen has one main heading and labeled regions, and the automated check (axe-core, WCAG 2.1 A/AA) runs in CI on the landing page and all four role screens.
 
 ---
 
@@ -170,8 +194,8 @@ Each row shows *why* it's ranked there, e.g. "Missed the 3:30pm check-in · No c
 
 - **Phones can't be woken.** Without web push (a stretch feature), Maria and neighbors see a new state when their app is open or next opened. Walt's app also can't remind him to check in, so the setup checklist tells him to set a repeating phone alarm. Web push would also need a server-side scheduler, which we don't have.
 - **"Unreachable" can't tell a dead phone from a closed app** in live mode. It's labeled carefully ("can mean a dead battery or no signal") and escalates the same way as a missed check-in.
+- **Device clocks**: live mode times events with each phone's clock. A phone that's minutes off shifts its own check-in times by that much.
 - **Total blackout**: with no signal at all, on-device features work (countdown, leave-by, plan, Call 911), but alerts can't go out. Neighborhood hotspot mode is future work.
-- Deletes during setup (removing a device or contact) aren't synced to other phones.
 - Demo-mode taps made while "Walt's phone goes silent" is on still show up for everyone (one device plays every role). Real offline queuing is live mode.
 - `npm audit` reports moderate issues in build-time dependencies of the PWA plugin (`workbox-build` → `minimatch`). They don't ship to users. The suggested "fix" downgrades the plugin, so we left it.
 - **Overlap to mention**: Google's Personal Safety app has a "Safety check" that alerts emergency contacts if you don't respond. Porchlight's difference is device-runtime countdowns, leave-by, neighbor escalation with verified neighbors, the captain view, and area-outage logic. Verify Google's current feature set before the pitch.
@@ -180,41 +204,53 @@ Each row shows *why* it's ranked there, e.g. "Missed the 3:30pm check-in · No c
 
 | # | Test | How it's checked |
 |---|---|---|
-| 1 | Full neighborhood in ≤ 2 taps | Try the demo, then Denise. Automated browser run. |
-| 2 | Walt → Maria → Jordan → resolved | `src/demo/story.test.ts` + browser run |
-| 3 | Walt at top of Denise's list with reasons | `story.test.ts` + browser run |
+| 1 | Full neighborhood in ≤ 2 taps | Try the demo → Denise (`e2e`) |
+| 2 | Walt → Maria → Jordan → resolved | `src/demo/story.test.ts`, `e2e` (both engines) |
+| 3 | Walt at top of Denise's list with reasons | `story.test.ts`, `e2e` |
 | 4 | Cylinder helper vs hand calculations | `core.test.ts` (4 hand cases) |
 | 4b | Leave-by unaffected by POC battery / wheelchair | `core.test.ts` |
-| 4c | Silent phone → Unreachable with last-known info | `story.test.ts`. Changed from v2: shown at the check-in deadline, not after 30 min |
-| 4d | Area outage → one banner, no flood | `story.test.ts` + browser run |
-| 4e | Zero Supabase requests from the public link | Browser run, also with live mode configured |
-| 5 | Airplane mode outbox → phone B within ~10 s | `src/sync/sync.test.ts` (logic), plus a Dec 17 run against **local Supabase** (CLI 3.7, Postgres 17, real auth + realtime) with 5 simulated phones: queued writes arrived in ~1 s after reconnecting. **Still worth one run on two real phones.** |
-| 6 | Reload offline opens with last-known data | Browser run (service worker): offline reload shows the demo, outage + countdown still work |
-| 7 | Reset demo restores the start | Browser run |
-| 8 | Call 911 + disclaimer on every resident/neighbor screen | Manual check |
-| 9 | No console errors; installable PWA | Browser run: 0 errors. Chrome's installability check: manifest valid, service worker in control, no errors except "in-incognito" (an artifact of the test browser). Confirm "Add to Home Screen" on a phone. |
-| 10 | Safari on iPhone, Chrome on Android | iPhone 14, iOS 27.2.1 Safari (over Wi-Fi, Dec 11): full Walt → Maria → Jordan → Denise story passed. **Android still untested.** |
+| 4c | Silent phone → Unreachable with last-known info | `story.test.ts`, `e2e`, `e2e:live`. Changed from v2: shown at the check-in deadline, not after 30 min |
+| 4d | Area outage → one banner, no flood | `story.test.ts`, `e2e` |
+| 4e | Zero Supabase requests from the public link | `e2e` |
+| 5 | Airplane mode outbox → phone B within ~10 s | `sync.test.ts` (logic), `e2e:live` (real Supabase: ~1 s after reconnecting). **One run on two real phones is still worth doing.** |
+| 6 | Reload offline opens with last-known data | `e2e` (demo, both engines), `e2e:live` (live mode) |
+| 7 | Reset demo restores the start | `e2e` |
+| 8 | Call 911 + disclaimer on every resident/neighbor screen | `e2e` (demo-safe Call 911), manual check |
+| 9 | No console errors; installable PWA | Browser runs: 0 errors. Chrome's installability check: manifest valid, service worker in control. Confirm "Add to Home Screen" on a phone. |
+| 10 | Safari on iPhone, Chrome on Android | Real iPhone 14 (iOS 27.2.1 Safari, Dec 11): full story passed. `e2e` covers the WebKit and Chrome engines. **A real Android phone is still untested.** |
 
-### Live mode, verified against local Supabase (Dec 17)
+### Verification log
 
-Five simulated phones (captain, resident, caregiver, verified neighbor, unverified neighbor) against the real Supabase services, 17 checks passed: anonymous sign-in, create/join by code (case-insensitive), caregiver creates a household and links the resident's phone, captain verifies a neighbor, check-ins and outages reach other phones in about 1 s, offline writes queue with an honest status chip and arrive after reconnecting, an unverified neighbor gets no address (even after inserting an "accept" through the API, and a direct table read is refused), a verified neighbor who accepted sees the address, the reveal is logged and only the captain can read the log, and the resident can read his own details. This run caught one bug: the database refused a caregiver linking the resident at the moment of creating the household (fixed, with a test).
+- **Dec 11**: real iPhone 14 over Wi-Fi: full story passed; found and fixed the http-only `crypto.randomUUID` bug; made demo mode never dial.
+- **Dec 17**: local Supabase (CLI 3.7, Postgres 17, real auth + realtime), up to 5 simulated phones. Found and fixed: the database refused a caregiver linking the resident while creating the household. Added: synced deletes, escalation over fast-forwarded time (missed check-in → caregiver timeout → neighbor; dead phone → Unreachable), offline reload in live mode, leave + rejoin, accessibility fixes (0 WCAG A/AA violations), browser tests in CI.
 
 ## Project layout
 
 ```
 src/
   lib/        pure logic + tests: clock, runtime, leaveBy, cylinder, escalation, householdModel, wellness, geo
-  db/         Dexie schema (two databases), write helpers (outbox), fictional seed data
-  sync/       the only code that talks to Supabase (lazy-loaded), + sync tests
+  db/         Dexie schema (two databases), write helpers (outbox, soft delete), fictional seed data
+  sync/       the only code that talks to Supabase (lazy-loaded) + sync tests
   demo/       demo engine, simulated residents, role switcher/time controls, story tests
   live/       live-mode join screen and app
   features/   resident/ caregiver/ neighbor/ board/ captain/
   components/ Call911Button, Disclaimer, SyncChip, Countdown, MapView, PrepBanner, …
+  state/      app state, data loading, view context
+e2e/          browser tests of the demo (Playwright, Chrome + WebKit)
+e2e-live/     live-mode browser tests against local Supabase
 supabase/
-  config.jsonc               local Supabase settings (anonymous sign-ins on)
-  migrations/20261211000000_init.sql   tables, RLS, guard triggers, RPC functions, realtime
-  tests/                     RLS tests run by scripts/test-sql.sh
-public/sample/nws-alert-sample.json   cached SAMPLE alert for demo mode
+  config.jsonc                          local Supabase settings (anonymous sign-ins on)
+  migrations/20261211000000_init.sql    tables, RLS, guard triggers, RPC functions, realtime
+  migrations/20261217000000_soft_delete.sql
+  tests/                                RLS tests run by scripts/test-sql.sh
+.github/workflows/  ci.yml (every push), live-e2e.yml (on demand)
+public/sample/nws-alert-sample.json     cached SAMPLE alert for demo mode
 ```
 
-See `SOURCES.md` for every safety and medical statement in the UI, and `AI_USAGE.md` for what was generated by AI.
+## Working on it as a team
+
+- Branch off `main`, open a pull request, and let CI go green before merging.
+- Keep logic in `src/lib/` pure (no React, no database) and add a test next to it.
+- Never commit `.env*` files or real personal data. Seed and demo data stay fictional.
+
+See `SPEC.md` for the product spec (with a build addendum), `SOURCES.md` for every safety and medical statement in the UI, and `AI_USAGE.md` for what was generated by AI.

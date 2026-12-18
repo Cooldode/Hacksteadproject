@@ -1,0 +1,31 @@
+name: Live mode tests (local Supabase)
+
+# Heavier: starts the Supabase stack in Docker. Run it by hand from the Actions tab
+# ("Run workflow"), e.g. before recording the demo video or after changing sync code.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    name: Five simulated phones against local Supabase
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run db:start
+      - run: npm run e2e:live
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-live-report
+          path: test-results/
+          retention-days: 7

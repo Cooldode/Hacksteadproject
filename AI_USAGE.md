@@ -18,9 +18,11 @@ If any code, text, or design from this repository ends up in the team's submissi
 | Dec 11, 2026 | Claude generated **the entire reference app**: all of `src/` (logic, tests, UI, demo engine, sync), `supabase/migrations/20261211000000_init.sql` and its tests, `scripts/test-sql.sh`, icons (`public/favicon.svg`, PNGs), the sample NWS alert JSON, `README.md`, `SOURCES.md`, and this file. Claude also looked up and checked the sources listed in `SOURCES.md`. | None yet. |
 | Dec 11, 2026 | Claude tested the demo on the team's iPhone (through Xcode's Device Hub), found and fixed a bug (`crypto.randomUUID` missing on plain-http pages), and made demo mode never dial 911 or phone numbers. | Team provided the device and ran the local server. |
 | Dec 17, 2026 | Claude ran live mode end to end against a local Supabase stack (5 simulated phones), fixed a database rule that blocked linking a resident at household creation (plus a test), added local-Supabase scripts and config, GitHub Actions CI, and pushed the code to the team's private repo. Commits are authored as "Claude" so the history shows what AI wrote. | Team created the GitHub repo. |
+| Dec 17, 2026 (later) | Claude: accessibility audit and fixes (0 WCAG 2.1 A/AA violations), synced deletes (new migration + tests), live-mode tests over fast-forwarded time on local Supabase, Playwright browser tests (Chrome + WebKit) and live-mode tests added to the repo and CI, Postgres auto-detection in the SQL test script, lint cleanup, README and .gitignore rewrite. | – |
 
 ## Tools used
 
 - Claude (Anthropic): spec drafting and review, code generation, source lookup.
-- Open-source libraries: React, Vite, TypeScript, Tailwind CSS, vite-plugin-pwa (Workbox), Dexie, dexie-react-hooks, Leaflet, react-leaflet, supabase-js, Vitest, fake-indexeddb.
+- Open-source libraries: React, Vite, TypeScript, Tailwind CSS, vite-plugin-pwa (Workbox), Dexie, dexie-react-hooks, Leaflet, react-leaflet, supabase-js, Vitest, fake-indexeddb, Playwright, axe-core.
+- Supabase CLI (local development stack in Docker).
 - Services: OpenStreetMap tiles, National Weather Service API, Supabase (live mode only).

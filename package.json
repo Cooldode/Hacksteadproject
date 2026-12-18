@@ -13,7 +13,10 @@
     "db:start": "npx --yes supabase@3 start -x storage-api,imgproxy,mailpit,studio,edge-runtime,logflare,vector,supavisor",
     "db:status": "npx --yes supabase@3 status",
     "db:reset": "npx --yes supabase@3 db reset",
-    "db:stop": "npx --yes supabase@3 stop"
+    "db:stop": "npx --yes supabase@3 stop",
+    "e2e": "playwright test",
+    "e2e:install": "playwright install --with-deps chromium webkit",
+    "e2e:live": "playwright test -c playwright.live.config.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -25,6 +28,8 @@
     "react-leaflet": "^5.0.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/leaflet": "^1.9.23",
     "@types/node": "^26.6.6",
