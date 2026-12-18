@@ -2,20 +2,11 @@
 // which role the judge is looking through. The role switcher is just state;
 // there is no router.
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import type { Role } from '../lib/types'
-
-export type Screen = 'landing' | 'demo' | 'live'
-
-interface AppState {
-  screen: Screen
-  setScreen: (s: Screen) => void
-  role: Role
-  setRole: (r: Role) => void
-}
+import { AppCtx, type Screen } from './appContext'
 
 const KEY = 'porchlight-ui'
-const Ctx = createContext<AppState | null>(null)
 
 function load(): { screen: Screen; role: Role } {
   try {
@@ -28,7 +19,7 @@ function load(): { screen: Screen; role: Role } {
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const initial = useMemo(load, [])
+  const initial = useMemo(() => load(), [])
   const [screen, setScreenState] = useState<Screen>(initial.screen)
   const [role, setRoleState] = useState<Role>(initial.role)
 
@@ -56,11 +47,5 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [screen],
   )
   const value = useMemo(() => ({ screen, setScreen, role, setRole }), [screen, setScreen, role, setRole])
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
-}
-
-export function useApp(): AppState {
-  const v = useContext(Ctx)
-  if (!v) throw new Error('useApp must be used inside AppProvider')
-  return v
+  return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>
 }

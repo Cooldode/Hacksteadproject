@@ -43,7 +43,7 @@ export function Button({
   )
 }
 
-export const STATE_STYLE: Record<EscalationState, string> = {
+const STATE_STYLE: Record<EscalationState, string> = {
   NO_OUTAGE: 'bg-night-700 text-night-200',
   OK: 'bg-emerald-900/70 text-emerald-200 border border-emerald-700',
   CHECK_IN_MISSED: 'bg-amber-900/70 text-amber-100 border border-amber-600',

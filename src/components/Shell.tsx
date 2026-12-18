@@ -24,7 +24,7 @@ export function Shell({ mode, top, children, onExit }: { mode: Mode; top?: React
       <main className="flex-1 px-4 pt-4">{children}</main>
       <footer>
         <Disclaimer />
-        {mode === 'demo' && <p className="pb-4 text-center text-[11px] text-night-600">All people, places, and data in the demo are fictional.</p>}
+        {mode === 'demo' && <p className="pb-4 text-center text-xs text-night-400">All people, places, and data in the demo are fictional.</p>}
       </footer>
     </div>
     </DemoContext.Provider>

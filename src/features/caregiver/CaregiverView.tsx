@@ -39,6 +39,7 @@ export function CaregiverView({ ctx }: { ctx: ViewCtx }) {
 
   return (
     <div className="space-y-4">
+      <h1 className="sr-only">Caregiver: {current.household.resident_name}</h1>
       {mine.length > 1 && (
         <select
           className="w-full rounded-xl border border-night-600 bg-night-900 p-3"
@@ -110,7 +111,7 @@ function Status({ ctx, m }: { ctx: ViewCtx; m: HouseholdModel }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold">{h.resident_name}</h1>
+        <h2 className="text-2xl font-bold">{h.resident_name}</h2>
         <StateBadge state={state} />
       </div>
 

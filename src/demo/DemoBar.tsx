@@ -60,7 +60,7 @@ export function DemoBar({
   }
 
   return (
-    <div className="border-b border-night-800 bg-night-900 px-3 pb-3 pt-2">
+    <nav aria-label="Demo: choose a person and control time" className="border-b border-night-800 bg-night-900 px-3 pb-3 pt-2">
       <div className="grid grid-cols-4 gap-1" role="tablist" aria-label="View as">
         {ROLES.map((r) => (
           <button
@@ -134,6 +134,6 @@ export function DemoBar({
       <p className="mt-2 rounded-lg bg-night-800 px-3 py-2 text-sm text-porch-100" aria-live="polite">
         {storyHint(group, role)}
       </p>
-    </div>
+    </nav>
   )
 }

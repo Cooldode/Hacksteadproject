@@ -12,7 +12,7 @@ import { startRealClock } from '../lib/clock'
 import { DEFAULT_CONFIG } from '../lib/config'
 import { buildGroupModel, liveLastSeen } from '../lib/householdModel'
 import type { Household, HouseholdPrivate } from '../lib/types'
-import { useApp } from '../state/app'
+import { useApp } from '../state/useApp'
 import { useNow } from '../state/hooks'
 import { loadGroupData } from '../state/loadGroupData'
 import type { PrivateDataApi, ViewCtx } from '../state/viewContext'
@@ -100,7 +100,7 @@ function LiveSessionView({ session, onLeave }: { session: LiveSession; onLeave: 
       mode="live"
       onExit={() => setScreen('landing')}
       top={
-        <div className="border-b border-night-800 bg-night-900 px-4 py-2 text-sm text-night-400">
+        <div role="region" aria-label="Your neighborhood" className="border-b border-night-800 bg-night-900 px-4 py-2 text-sm text-night-400">
           {data.group.name} · join code <span className="font-mono font-bold text-porch-200">{data.group.join_code}</span> · you're{' '}
           {me.display_name} ({me.role})
         </div>

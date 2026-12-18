@@ -15,7 +15,7 @@ export function NeedCard({ need, inOutage, large = false }: { need: NeedStatus; 
   return (
     <div className="rounded-2xl border border-night-700 bg-night-900 p-4">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className={`${large ? 'text-2xl' : 'text-lg'} font-bold text-night-200`}>{NEED_LABELS[need.need]}</h3>
+        <h2 className={`${large ? 'text-2xl' : 'text-lg'} font-bold text-night-200`}>{NEED_LABELS[need.need]}</h2>
         {!need.lifeCritical && <span className="text-xs text-night-400">not life-critical</span>}
       </div>
       <p className={`${large ? 'text-4xl' : 'text-2xl'} mt-1 font-extrabold ${TEXT[color]}`}>

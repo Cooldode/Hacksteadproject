@@ -1,8 +1,10 @@
 import { lazy, Suspense } from 'react'
 import { Loading } from './components/ui'
 import { DemoApp } from './demo/DemoApp'
-import { Landing, LIVE_CONFIGURED } from './Landing'
-import { AppProvider, useApp } from './state/app'
+import { Landing } from './Landing'
+import { LIVE_CONFIGURED } from './state/liveConfig'
+import { AppProvider } from './state/app'
+import { useApp } from './state/useApp'
 
 // Live mode (and with it supabase-js) is a separate chunk, only downloaded if
 // someone opens live mode. The public link never loads it.

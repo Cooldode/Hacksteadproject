@@ -21,6 +21,7 @@ export function NeighborView({ ctx }: { ctx: ViewCtx }) {
   const view = wellnessFor(ctx.me, ctx.group, ctx.config)
   return (
     <div className="space-y-4">
+      <h1 className="sr-only">Neighbor: wellness checks and needs</h1>
       <Tabs<Tab>
         value={tab}
         onChange={setTab}

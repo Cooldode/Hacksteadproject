@@ -19,6 +19,7 @@ export function CaptainView({ ctx }: { ctx: ViewCtx }) {
   const attention = ctx.group.counters.notChecked > 0 || ctx.group.stats.areaOutage
   return (
     <div className="space-y-4">
+      <h1 className="sr-only">Block captain dashboard</h1>
       <Tabs<Tab>
         value={tab}
         onChange={setTab}

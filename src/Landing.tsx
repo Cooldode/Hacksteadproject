@@ -2,14 +2,14 @@
 // and no network calls to our backend.
 
 import { Disclaimer } from './components/Disclaimer'
-import { useApp } from './state/app'
+import { useApp } from './state/useApp'
+import { LIVE_CONFIGURED } from './state/liveConfig'
 
-export const LIVE_CONFIGURED = Boolean(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY)
 
 export function Landing() {
   const { setScreen, setRole } = useApp()
   return (
-    <div className="mx-auto flex min-h-screen max-w-xl flex-col px-5 pt-[max(1.5rem,env(safe-area-inset-top))]">
+    <main className="mx-auto flex min-h-screen max-w-xl flex-col px-5 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <div className="flex items-center gap-3">
         <img src="/favicon.svg" alt="" className="h-14 w-14" />
         <h1 className="text-4xl font-extrabold text-porch-200">Porchlight</h1>
@@ -50,9 +50,9 @@ export function Landing() {
           Live mode (for testing sync across real phones)
         </button>
       )}
-      <div className="mt-auto pt-8">
+      <footer className="mt-auto pt-8">
         <Disclaimer />
-      </div>
-    </div>
+      </footer>
+    </main>
   )
 }

@@ -5,8 +5,8 @@ import { useNow } from '../state/hooks'
 
 export function SyncChip({ mode }: { mode: Mode }) {
   const s = useSyncExternalStore(subscribeSyncStatus, getSyncStatus)
-  // Real time (not the demo clock) for "synced just now".
-  useNow(5000)
+  // Live mode runs the clock at real time, so this is wall-clock "now".
+  const now = useNow(5000)
   if (mode === 'demo') {
     return <Chip tone="info">Demo mode</Chip>
   }
@@ -20,7 +20,7 @@ export function SyncChip({ mode }: { mode: Mode }) {
   if (s.state === 'connecting') return <Chip tone="info">Connecting…</Chip>
   if (s.error) return <Chip tone="warn" title={s.error}>Online · sync problem</Chip>
   if (s.pending > 0) return <Chip tone="info">Online · syncing {s.pending}</Chip>
-  const ago = s.lastSyncAt ? Date.now() - s.lastSyncAt : null
+  const ago = s.lastSyncAt ? now - s.lastSyncAt : null
   return <Chip tone="ok">{ago != null && ago < 60_000 ? 'Synced just now' : 'Online'}</Chip>
 }
 
