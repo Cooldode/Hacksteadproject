@@ -8,6 +8,7 @@ import {
   computeGroupStats,
   deriveEscalation,
   needsAttention,
+  powerIsOut,
   type EscalationResult,
   type GroupStats,
 } from './escalation'
@@ -120,7 +121,7 @@ export function buildGroupModel(data: GroupData, now: number, config: Config, la
 
   households.sort(comparePriority)
 
-  const inOutage = households.filter((m) => m.esc.state !== 'NO_OUTAGE')
+  const inOutage = households.filter((m) => powerIsOut(m.esc))
   const enrolled = inOutage.filter((m) => m.household.check_in_interval_min != null)
   return {
     households,

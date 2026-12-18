@@ -5,7 +5,7 @@ import { lazy, Suspense, useState } from 'react'
 import { Call911Button } from '../../components/Call911Button'
 import { Banner, Button, Card, EmptyState, SectionTitle, StateBadge, Tabs } from '../../components/ui'
 import { addEvent, setMemberVerified } from '../../db/repo'
-import { needsAttention } from '../../lib/escalation'
+import { needsAttention, powerIsOut } from '../../lib/escalation'
 import type { ViewCtx } from '../../state/viewContext'
 import { useBrowserOnline } from '../../state/hooks'
 import { Board } from '../board/Board'
@@ -46,7 +46,7 @@ function Dashboard({ ctx }: { ctx: ViewCtx }) {
 
   const declare = async (type: 'outage_start' | 'outage_end') => {
     for (const m of group.households) {
-      const inOutage = m.esc.state !== 'NO_OUTAGE'
+      const inOutage = powerIsOut(m.esc)
       if ((type === 'outage_start' && !inOutage) || (type === 'outage_end' && inOutage)) {
         await addEvent(ctx.db, { group_id: data.group.id, household_id: m.household.id, actor_member_id: ctx.me.id, type })
       }

@@ -10,6 +10,7 @@ import { PrepBanner } from '../../components/PrepBanner'
 import { Banner, Button, EmptyState } from '../../components/ui'
 import { addEvent } from '../../db/repo'
 import { HOUR, MIN } from '../../lib/config'
+import { powerIsOut } from '../../lib/escalation'
 import { NEED_LABELS } from '../../lib/runtime'
 import { formatDistance } from '../../lib/geo'
 import { nearestPlace } from '../../lib/leaveBy'
@@ -29,7 +30,15 @@ export function ResidentView({ ctx }: { ctx: ViewCtx }) {
   const firstName = h.resident_name.split(' ')[0]
   const names = Object.fromEntries(data.members.map((x) => [x.id, x.display_name.split(' (')[0]]))
   const caregiverName = h.caregiver_member_id ? (names[h.caregiver_member_id] ?? 'Your caregiver') : 'Your contacts'
-  const inOutage = m.esc.state !== 'NO_OUTAGE'
+  const inOutage = powerIsOut(m.esc)
+  // Who reported the open emergency decides the wording: Walt's own Flood tap
+  // must not read as if a neighbor were already calling 911 for him.
+  const emergencyText =
+    m.esc.state !== 'EMERGENCY_911'
+      ? null
+      : m.esc.emergencyBy === me.id
+        ? `You reported an emergency. ${caregiverName} can see it in Porchlight. If you haven't reached 911, call now.`
+        : `${(m.esc.emergencyBy && names[m.esc.emergencyBy]) || 'Someone'} is calling 911 for you.`
 
   const act = async (type: 'check_in_ok' | 'need_help' | 'outage_start') => {
     setBusy(true)
@@ -51,6 +60,11 @@ export function ResidentView({ ctx }: { ctx: ViewCtx }) {
       <div className="space-y-4">
         <h1 className="text-3xl font-extrabold text-night-200">Hi, {firstName}.</h1>
         <p className="text-2xl text-night-200">The power is on.</p>
+        {emergencyText && (
+          <Banner tone="danger">
+            <p className="text-2xl font-bold">{emergencyText}</p>
+          </Banner>
+        )}
         <PrepBanner mode={ctx.mode} lat={h.coarse_lat} lng={h.coarse_lng} inOutage={false} />
         {m.needs.map((n) => (
           <NeedCard key={n.need} need={n} inOutage={false} />
@@ -64,7 +78,8 @@ export function ResidentView({ ctx }: { ctx: ViewCtx }) {
           My power is out
         </Button>
         <Call911Button />
-        <FloodSituation ctx={ctx} />
+        {/* Same key in both layouts so the Flood panel stays open when the power state changes. */}
+        <FloodSituation key="flood" ctx={ctx} />
       </div>
     )
   }
@@ -72,7 +87,7 @@ export function ResidentView({ ctx }: { ctx: ViewCtx }) {
   const state = m.esc.state
   const acceptedBy = m.esc.acceptedBy ? (names[m.esc.acceptedBy] ?? 'A neighbor') : 'A neighbor'
   let message: { tone: 'ok' | 'warn' | 'danger' | 'info'; text: string } | null = null
-  if (state === 'EMERGENCY_911') message = { tone: 'danger', text: `${acceptedBy} is calling 911 for you.` }
+  if (emergencyText) message = { tone: 'danger', text: emergencyText }
   else if (state === 'NEIGHBOR_EN_ROUTE') message = { tone: 'info', text: `${acceptedBy} is on the way to check on you.` }
   else if (state === 'NEIGHBORS_NOTIFIED' && m.esc.helpRequestedBy)
     message = { tone: 'info', text: `Help is being arranged. ${caregiverName} and nearby neighbors have been asked to check on you.` }
@@ -125,7 +140,7 @@ export function ResidentView({ ctx }: { ctx: ViewCtx }) {
         </div>
       )}
       <Call911Button />
-      <FloodSituation ctx={ctx} />
+      <FloodSituation key="flood" ctx={ctx} />
 
       {critical.map((n) => (
         <NeedCard key={n.need} need={n} inOutage large />

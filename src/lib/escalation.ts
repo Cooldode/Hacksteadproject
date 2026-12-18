@@ -18,6 +18,9 @@
 //    timeout, unless it looks like an area-wide network outage.
 //  * An "Emergency - calling 911" result stays until a caregiver or neighbor
 //    closes the case. The resident's own "I'm OK" does not clear it.
+//  * Emergencies don't need a power outage (the resident's Flood button works
+//    with the power on). One reported with the power on stays open, and carries
+//    into an outage that starts later. Power being restored ends it, as before.
 
 import { MIN, type Config } from './config'
 import { formatClock, formatDuration } from './time'
@@ -72,6 +75,8 @@ export interface EscalationResult {
   acceptedBy: string | null
   /** Who asked for help this episode: 'resident', 'caregiver', or null. */
   helpRequestedBy: 'resident' | 'caregiver' | null
+  /** Member who reported the open emergency (state EMERGENCY_911), if any. */
+  emergencyBy: string | null
   /** Device hasn't synced in a while (information only). */
   staleDevice: boolean
 }
@@ -108,7 +113,18 @@ interface Snapshot {
   silent: boolean
   episodeEvents: EventRow[]
   outageEvents: EventRow[]
+  /** Events since power was last restored (or ever). Open cases are found here. */
+  caseEvents: EventRow[]
   lastConfirmedAt: number | null
+}
+
+/** Events after the most recent "power back on", without the outage markers. */
+function eventsSinceRestore(sorted: EventRow[]): EventRow[] {
+  let from = 0
+  sorted.forEach((e, i) => {
+    if (e.type === 'outage_end') from = i + 1
+  })
+  return sorted.slice(from).filter((e) => e.type !== 'outage_start' && e.type !== 'outage_end')
 }
 
 /** The facts escalation needs, before any decision. Also used for group stats. */
@@ -120,6 +136,7 @@ export function checkInSnapshot(
 ): Snapshot {
   const sorted = sortEvents(events.filter((e) => e.at <= now))
   const outageStartedAt = activeOutageStart(sorted)
+  const caseEvents = eventsSinceRestore(sorted)
   if (outageStartedAt == null) {
     return {
       outageStartedAt: null,
@@ -131,6 +148,7 @@ export function checkInSnapshot(
       silent: false,
       episodeEvents: [],
       outageEvents: [],
+      caseEvents,
       lastConfirmedAt: null,
     }
   }
@@ -158,6 +176,7 @@ export function checkInSnapshot(
     silent: overdue && silent,
     episodeEvents,
     outageEvents,
+    caseEvents,
     lastConfirmedAt,
   }
 }
@@ -196,9 +215,9 @@ export function deriveEscalation(input: EscalationInput): EscalationResult {
     lastConfirmedAt: snap.lastConfirmedAt,
     acceptedBy: null,
     helpRequestedBy: null,
+    emergencyBy: null,
     staleDevice,
   }
-  if (!snap.inOutage) return { ...base, state: 'NO_OUTAGE', reasons: ['Power is on'] }
 
   const reasons: string[] = []
   // "Last known: OK at 3:10pm", or nothing if there's been no check-in this outage.
@@ -207,16 +226,18 @@ export function deriveEscalation(input: EscalationInput): EscalationResult {
 
   // 1. An open serious result (emergency / needs supplies) that nobody has closed.
   //    "Checked - OK" or "case closed" closes it. "I'm OK" from the resident does not.
+  //    Checked before the power state: an emergency counts with the power on too.
   let openCase: EventRow | null = null
-  for (const e of snap.outageEvents) {
+  for (const e of snap.caseEvents) {
     if (e.type === 'result_emergency_911' || e.type === 'result_needs_supplies') openCase = e
     else if (e.type === 'result_ok' || e.type === 'case_closed') openCase = null
   }
   if (openCase?.type === 'result_emergency_911') {
     reasons.push(`${who(openCase.actor_member_id)} reported an emergency and is calling 911 (${formatClock(openCase.at)})`)
     if (openCase.note) reasons.push(openCase.note)
-    return { ...base, state: 'EMERGENCY_911', reasons }
+    return { ...base, state: 'EMERGENCY_911', reasons, emergencyBy: openCase.actor_member_id ?? null }
   }
+  if (!snap.inOutage) return { ...base, state: 'NO_OUTAGE', reasons: ['Power is on'] }
 
   // The current episode decides everything else.
   const E = snap.episodeEvents
@@ -343,6 +364,11 @@ export const STATE_LABELS: Record<EscalationState, string> = {
   NEIGHBOR_EN_ROUTE: 'Neighbor on the way',
   NEEDS_SUPPLIES: 'Needs supplies',
   EMERGENCY_911: 'Emergency: 911',
+}
+
+/** True while the household's power is out. Use this, not the state, to pick power-on vs outage screens. */
+export function powerIsOut(esc: Pick<EscalationResult, 'outageStartedAt'>): boolean {
+  return esc.outageStartedAt != null
 }
 
 export function needsAttention(state: EscalationState): boolean {

@@ -217,3 +217,43 @@ describe('computeGroupStats', () => {
     expect(stats.areaOutage).toBe(false)
   })
 })
+
+describe('deriveEscalation: emergencies without a power outage (Flood button)', () => {
+  const flood = (at: number) => ev('result_emergency_911', at, 'walt')
+
+  it('an emergency reported with the power on alerts, without pretending the power is out', () => {
+    const r = esc([flood(T0)], T0 + 5 * MIN)
+    expect(r.state).toBe('EMERGENCY_911')
+    expect(r.outageStartedAt).toBeNull()
+    expect(r.emergencyBy).toBe('walt')
+    expect(r.reasons[0]).toMatch(/^Walt reported an emergency/)
+  })
+
+  it('stays open until the case is closed', () => {
+    expect(esc([flood(T0)], T0 + 6 * HOUR).state).toBe('EMERGENCY_911')
+    expect(esc([flood(T0), ev('case_closed', T0 + 1 * HOUR, 'maria')], T0 + 2 * HOUR).state).toBe('NO_OUTAGE')
+  })
+
+  it('carries into an outage that starts later', () => {
+    const events = [flood(T0), ev('outage_start', T0 + 10 * MIN, 'maria')]
+    const r = esc(events, T0 + 20 * MIN)
+    expect(r.state).toBe('EMERGENCY_911')
+    expect(r.outageStartedAt).toBe(T0 + 10 * MIN)
+  })
+
+  it('an emergency from an earlier outage ends when power is restored (unchanged)', () => {
+    const events = [
+      ev('outage_start', T0, 'maria'),
+      ev('result_emergency_911', T0 + 10 * MIN, 'jordan'),
+      ev('outage_end', T0 + 1 * HOUR, 'maria'),
+    ]
+    expect(esc(events, T0 + 2 * HOUR).state).toBe('NO_OUTAGE')
+    const again = [...events, ev('outage_start', T0 + 3 * HOUR, 'maria')]
+    expect(esc(again, T0 + 3 * HOUR + 5 * MIN).state).toBe('OK')
+  })
+
+  it('names the neighbor who reported it', () => {
+    const r = esc([...outage(), ev('result_emergency_911', T0 + 10 * MIN, 'jordan')], T0 + 20 * MIN)
+    expect(r.emergencyBy).toBe('jordan')
+  })
+})

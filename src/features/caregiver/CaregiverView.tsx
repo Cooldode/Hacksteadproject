@@ -8,7 +8,7 @@ import { Timeline } from '../../components/Timeline'
 import { Banner, Button, Card, EmptyState, SectionTitle, StateBadge, Tabs } from '../../components/ui'
 import { addEvent } from '../../db/repo'
 import { HOUR } from '../../lib/config'
-import { needsAttention } from '../../lib/escalation'
+import { needsAttention, powerIsOut } from '../../lib/escalation'
 import type { HouseholdModel } from '../../lib/householdModel'
 import { NEED_LABELS } from '../../lib/runtime'
 import { formatClock, formatDuration } from '../../lib/time'
@@ -208,19 +208,19 @@ function Status({ ctx, m }: { ctx: ViewCtx; m: HouseholdModel }) {
         </Banner>
       )}
 
-      {state === 'NO_OUTAGE' && <PrepBanner mode={ctx.mode} lat={h.coarse_lat} lng={h.coarse_lng} inOutage={false} />}
+      {!powerIsOut(m.esc) && <PrepBanner mode={ctx.mode} lat={h.coarse_lat} lng={h.coarse_lng} inOutage={false} />}
 
       {m.needs.length === 0 ? (
         <EmptyState>No devices added yet. Add them in Setup.</EmptyState>
       ) : (
-        m.needs.map((n) => <NeedCard key={n.need} need={n} inOutage={state !== 'NO_OUTAGE'} />)
+        m.needs.map((n) => <NeedCard key={n.need} need={n} inOutage={powerIsOut(m.esc)} />)
       )}
       {m.leaveBy && <LeaveByCard leaveBy={m.leaveBy} now={now} />}
 
       <Card>
         <SectionTitle>Recent activity</SectionTitle>
         <Timeline events={events} names={names} now={now} />
-        {m.lastSeenAt != null && state !== 'NO_OUTAGE' && (
+        {m.lastSeenAt != null && powerIsOut(m.esc) && (
           <p className="mt-3 text-xs text-night-400">
             {first}'s phone last synced {now - m.lastSeenAt < 60_000 ? 'just now' : `at ${formatClock(m.lastSeenAt)}`}.
           </p>
@@ -228,7 +228,7 @@ function Status({ ctx, m }: { ctx: ViewCtx; m: HouseholdModel }) {
       </Card>
 
       <div className="grid gap-2">
-        {state === 'NO_OUTAGE' ? (
+        {!powerIsOut(m.esc) ? (
           <Button onClick={() => act('outage_start')}>Power's out at {first}'s</Button>
         ) : (
           <Button onClick={() => act('outage_end')}>Power's back on at {first}'s</Button>
