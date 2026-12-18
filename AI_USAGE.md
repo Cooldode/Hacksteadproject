@@ -19,10 +19,12 @@ If any code, text, or design from this repository ends up in the team's submissi
 | Dec 11, 2026 | Claude tested the demo on the team's iPhone (through Xcode's Device Hub), found and fixed a bug (`crypto.randomUUID` missing on plain-http pages), and made demo mode never dial 911 or phone numbers. | Team provided the device and ran the local server. |
 | Dec 17, 2026 | Claude ran live mode end to end against a local Supabase stack (5 simulated phones), fixed a database rule that blocked linking a resident at household creation (plus a test), added local-Supabase scripts and config, GitHub Actions CI, and pushed the code to the team's private repo. Commits are authored as "Claude" so the history shows what AI wrote. | Team created the GitHub repo. |
 | Dec 17, 2026 (later) | Claude: accessibility audit and fixes (0 WCAG 2.1 A/AA violations), synced deletes (new migration + tests), live-mode tests over fast-forwarded time on local Supabase, Playwright browser tests (Chrome + WebKit) and live-mode tests added to the repo and CI, Postgres auto-detection in the SQL test script, lint cleanup, README and .gitignore rewrite. | – |
+| Dec 18, 2026 | Freebuff (Buffy coding agent): added the Flood situation button, flood guidance, optional on-device photo depth estimate with reference-object highlighting, pure depth module (`src/flood/`), shared emergency helper, EXIF/GPS strip utility, evaluation harness and README, unit tests with mocks, and companion docs (`README.md`, `SOURCES.md`, `AI_USAGE.md`). | – |
 
 ## Tools used
 
 - Claude (Anthropic): spec drafting and review, code generation, source lookup.
+- Freebuff (Buffy coding agent): Flood feature (Dec 18, 2026).
 - Open-source libraries: React, Vite, TypeScript, Tailwind CSS, vite-plugin-pwa (Workbox), Dexie, dexie-react-hooks, Leaflet, react-leaflet, supabase-js, Vitest, fake-indexeddb, Playwright, axe-core.
 - Supabase CLI (local development stack in Docker).
 - Services: OpenStreetMap tiles, National Weather Service API, Supabase (live mode only).

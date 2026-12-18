@@ -9,6 +9,7 @@
     "preview": "vite preview --host",
     "test": "vitest run",
     "test:sql": "bash scripts/test-sql.sh",
+    "flood:eval": "node scripts/flood-eval.mjs",
     "lint": "oxlint src",
     "db:start": "npx --yes supabase@3 start -x storage-api,imgproxy,mailpit,studio,edge-runtime,logflare,vector,supavisor",
     "db:status": "npx --yes supabase@3 status",

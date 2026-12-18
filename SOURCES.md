@@ -18,6 +18,9 @@ Every safety or medical statement in the UI should trace to one of these. "Check
 | Setup checklist, charge backups | Charge phones, battery-powered devices, and backup power when a storm is coming | CDC: https://blogs.cdc.gov/publichealthmatters/2022/10/power-prep | Dec 11, 2026 |
 | Prep banner (demo) | SAMPLE winter storm alert | Written by the team in NWS API format. **Not a real alert.** Live mode uses https://api.weather.gov/alerts/active?point=LAT,LON (docs: https://www.weather.gov/documentation/services-web-api) | n/a |
 | Prep banner text | "Storm expected. Charge backups, check cylinder levels, confirm your plan." | Product copy based on the Ready.gov and CDC pages above | n/a |
+| Flood guidance (`FloodSituation.tsx`) | Move to higher ground now; do not walk or drive through floodwater ("Turn Around, Don't Drown"); stay away from downed power lines and electrical wires; stay on the line with 911 | Ready.gov floods: https://www.ready.gov/floods · NWS Turn Around Don't Drown: https://www.weather.gov/safety/flood-turn-around-dont-drown · CDC floods safety: https://www.cdc.gov/floods/safety/ | Not re-checked (added Dec 18, 2026) |
+| Flood depth card | "Do not drive or walk through floodwater. This estimate may be wrong." and "Unable to estimate" when no usable reference object or confidence is low | Product safety copy (rough, advisory estimate only) | n/a |
+| Flood reference-object sizes (`src/flood/referenceObjects.ts`) | Approximate ranges for car tire diameter, stop-sign face, adult height, and curb height | Product estimates only; these are approximate typical ranges, not official standards | n/a |
 
 ## Problem statement (pitch and Devpost)
 

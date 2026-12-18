@@ -45,6 +45,24 @@ The yellow hint line always tells you the next step. The short version:
 
 ---
 
+## Flood situation (optional depth estimate)
+
+On Walt's (resident) screen there is a large **Flood** button. It works like the other emergency buttons:
+
+- **Live mode:** the button is a `tel:911` link, so the phone and the person decide. It also logs a `result_emergency_911` event, so the caregiver and captain see the existing **Emergency: 911** alert with the time, the flood safety line, and no new location data.
+- **Demo mode:** it never dials. It shows a note and logs the alert locally, like the neighbor emergency button.
+- **After the tap:** large-text guidance says to move to higher ground, not to walk or drive through floodwater ("Turn Around, Don't Drown"), to stay away from downed power lines, and to stay on the line with 911.
+
+An **optional** photo step can estimate water depth. It is skippable at any time and never blocks the call or the alert.
+
+- Take or choose a photo. The app asks for camera/photo access only at that moment, with a plain-language reason. The photo is re-encoded on a canvas to strip EXIF/GPS, stays in memory on the phone, and is never uploaded or stored.
+- Put a box around a reference object (car tire, stop sign, adult, or curb), mark how much is under water, and tap **Estimate depth**. The result card highlights the reference object and shows a **range in cm and inches**, a **confidence level**, and the warning: "Do not drive or walk through floodwater. This estimate may be wrong." If no usable object is found or confidence is low, it says **Unable to estimate**.
+- **Send to my contacts** adds the estimate text to the same in-app alert (it is not a text message; no SMS or push channel exists).
+- Several reference objects are combined conservatively, and disagreement is reported.
+- On-device detector hook: `src/flood/detector.ts` can accept a future on-device model, with manual placement as the fallback. No model or new dependency is bundled.
+
+The pure depth code is in `src/flood/` (`referenceObjects.ts` holds approximate ranges). The evaluation harness reads `src/flood/eval/labels.csv` (see `src/flood/eval/README.md`). **No accuracy numbers are claimed** until real labeled photos are collected. Run it with `npm run flood:eval`.
+
 ## Testing
 
 | Command | What it checks | Needs |
