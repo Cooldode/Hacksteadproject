@@ -3,7 +3,7 @@
 // In demo mode nothing ever reads the outbox; in live mode the sync module does.
 
 import { now } from '../lib/clock'
-import type { BaseRow, EventRow, EventType, Member, Post } from '../lib/types'
+import type { BackupSource, BaseRow, Contact, EventRow, EventType, Member, Post } from '../lib/types'
 import type { PorchlightDB, SyncedTable } from './schema'
 
 type Listener = () => void
@@ -63,11 +63,13 @@ export async function updateRow<T extends BaseRow>(
   notify()
 }
 
-export async function deleteRow(db: PorchlightDB, name: SyncedTable, id: string): Promise<void> {
-  // Deletes are only used during setup (removing a device). Demo-grade: deletes
-  // are not synced; see README "Known limitations".
-  await table(db, name).delete(id)
-  notify()
+/**
+ * Remove a device or contact. A real delete would never reach other phones (the
+ * outbox only sends rows that exist), so we mark it deleted and sync that instead.
+ * loadGroupData() hides deleted rows.
+ */
+export async function softDelete(db: PorchlightDB, name: 'backup_sources' | 'contacts', id: string): Promise<void> {
+  await updateRow<BackupSource | Contact>(db, name, id, { deleted: true })
 }
 
 export async function addEvent(

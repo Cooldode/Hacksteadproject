@@ -85,6 +85,8 @@ export interface BackupSource extends BaseRow {
   cylinder_size: CylinderSize | null
   cylinder_psi: number | null
   flow_lpm: number | null
+  /** Removed in Setup. Kept (not deleted) so the removal syncs to other phones. */
+  deleted?: boolean
 }
 
 export interface Contact extends BaseRow {
@@ -95,6 +97,8 @@ export interface Contact extends BaseRow {
   role: 'caregiver' | 'other'
   priority_order: number
   phone: string
+  /** Removed in Setup. Kept (not deleted) so the removal syncs to other phones. */
+  deleted?: boolean
 }
 
 export interface Member extends BaseRow {

@@ -155,3 +155,12 @@ reset role;
 -- The server stamps synced_at (clients pull by it).
 select assert_eq((select count(*) from events where synced_at > 0), 3, 'server sets synced_at');
 \echo 'All RLS tests passed'
+
+-- Soft delete (migration 20261217): the caregiver can mark a device deleted, and it syncs like any update.
+select set_config('request.jwt.claim.sub', :'M', false); set role authenticated;
+insert into backup_sources (id, group_id, household_id, device_type, need, life_critical, label, kind, order_in_need, runtime_hours, created_at, updated_at)
+  values ('dddddddd-0000-4000-8000-0000000000aa', :'G', :'H', 'poc', 'oxygen', true, 'POC', 'battery', 1, 3, 1, 1);
+update backup_sources set deleted = true, updated_at = 2 where id = 'dddddddd-0000-4000-8000-0000000000aa';
+select assert_eq((select count(*) from backup_sources where deleted), 1, 'device marked deleted');
+reset role;
+\echo 'Soft-delete test passed'

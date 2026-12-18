@@ -4,7 +4,7 @@
 
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Button, Card, SectionTitle } from '../../components/ui'
-import { deleteRow, insertRow, newId, updateRow } from '../../db/repo'
+import { insertRow, newId, softDelete, updateRow } from '../../db/repo'
 import { HOUR } from '../../lib/config'
 import { cylinderHours, SAFE_RESIDUAL_PSI } from '../../lib/cylinder'
 import { coarsen } from '../../lib/geo'
@@ -242,7 +242,7 @@ export function SetupForm({
 
       // Sources: order_in_need = position among sources with the same need.
       const keep = new Set(sources.map((s) => s.id))
-      for (const old of data.sources.filter((s) => s.household_id === hid && !keep.has(s.id))) await deleteRow(db, 'backup_sources', old.id)
+      for (const old of data.sources.filter((s) => s.household_id === hid && !keep.has(s.id))) await softDelete(db, 'backup_sources', old.id)
       const counters = new Map<Need, number>()
       for (const s of sources) {
         const order = (counters.get(s.need) ?? 0) + 1
@@ -265,7 +265,7 @@ export function SetupForm({
       }
 
       const keepC = new Set(contacts.map((c) => c.id))
-      for (const old of data.contacts.filter((c) => c.household_id === hid && !keepC.has(c.id))) await deleteRow(db, 'contacts', old.id)
+      for (const old of data.contacts.filter((c) => c.household_id === hid && !keepC.has(c.id))) await softDelete(db, 'contacts', old.id)
       let order = 0
       for (const c of contacts) {
         if (!c.name.trim()) continue

@@ -16,5 +16,16 @@ export async function loadGroupData(db: PorchlightDB, groupId: string): Promise<
     db.places.where('group_id').equals(groupId).toArray(),
     db.device_heartbeats.where('group_id').equals(groupId).toArray(),
   ])
-  return { group, households, sources, contacts, members, events, posts, places, heartbeats }
+  // Devices and contacts removed in Setup are kept (so the removal syncs) but hidden here.
+  return {
+    group,
+    households,
+    sources: sources.filter((s) => !s.deleted),
+    contacts: contacts.filter((c) => !c.deleted),
+    members,
+    events,
+    posts,
+    places,
+    heartbeats,
+  }
 }
