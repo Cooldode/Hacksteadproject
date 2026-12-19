@@ -12,7 +12,7 @@ See [AI and team contributions](AI_USAGE.md), [data and safety sources](SOURCES.
 
 ## Quick start
 
-Requires **Node 22.12+**.
+Requires **Node 22.18+** (the flood evaluation script imports TypeScript directly).
 
 ```bash
 npm ci
@@ -69,11 +69,11 @@ The pure depth code is in `src/flood/` (`referenceObjects.ts` holds approximate 
 | Command | What it checks | Needs |
 |---|---|---|
 | `npm run lint` | oxlint (0 warnings) | – |
-| `npm test` | 97 Vitest tests: time-left and leave-by math, cylinder helper, escalation rules (including regressions for the spec v2 bugs and emergencies with the power on), the whole demo story on the logic level, sync outbox, soft deletes, flood depth math, photo cleaning | – |
+| `npm test` | 106 Vitest tests: time-left and leave-by math, cylinder helper, escalation rules (including regressions for the spec v2 bugs and emergencies with the power on), the whole demo story on the logic level, sync outbox and member uploads, incomplete-record handling, soft deletes, join codes, flood depth math, photo cleaning | – |
 | `npm run build` | Type check + production build with service worker | – |
 | `npm run test:sql` | All migrations + Row Level Security tests (who can see/change what, address reveal rules, soft delete) on a throwaway Postgres | PostgreSQL 15+ server tools (`brew install postgresql@16` / `apt install postgresql`) |
 | `npm run e2e` | 11 browser tests × 2 engines (Chrome on a Pixel 7, WebKit/Safari on an iPhone 14): full story, never dials in demo, unreachable, area outage, reset, offline reload, WCAG 2.1 A/AA accessibility, Flood button (alert with the power on, photo location data removed, stop-sign depth) | Once: `npm run e2e:install` |
-| `npm run e2e:live` | 4 live-mode tests with up to 5 simulated phones on a **local Supabase**: sync, airplane-mode outbox, address privacy, escalation over (fast-forwarded) time, unreachable phone, removing a device syncs, Flood alert reaches caregiver and captain (the test blocks the 911 link) | Docker + `npm run db:start` |
+| `npm run e2e:live` | 6 live-mode tests with up to 5 simulated phones on a **local Supabase**: sync, airplane-mode outbox, address privacy, escalation over (fast-forwarded) time, unreachable phone, removing a device syncs, Flood alert reaches caregiver and captain (the test blocks the 911 link), invite link + opt-in at join + verification that never undoes the opt-in, leave-by with and without the captain's place | Docker + `npm run db:start` |
 
 **CI:** every push and pull request runs lint, unit tests, build, SQL tests, and the browser tests (`.github/workflows/ci.yml`). The heavier live-mode tests run on demand: GitHub → **Actions** → **Live mode tests (local Supabase)** → **Run workflow**.
 
@@ -112,7 +112,7 @@ Then `npm run dev`. The migrations in `supabase/migrations/` are applied automat
 
 ### Using it
 
-The landing page shows a small "Live mode" link once the two variables are set. On phone 1: **Start a neighborhood** (you become block captain). Share the 24-hour join code from the captain screen. The captain can renew it. On other phones: **Join with a code** as resident, caregiver, or neighbor. The caregiver links the resident's phone in **Setup**. The captain verifies neighbors in **Neighbors**. Neighbors explicitly opt in and can set an approximate location. Declare an outage before testing a wellness check. To test a wellness check without waiting for a missed check-in, have the resident tap **I need help** (or the caregiver tap **Ask a neighbor to check now**).
+The landing page shows a small "Live mode" link once the two variables are set. On phone 1: **Start a neighborhood** (you become block captain). Tap **Share invite link** on the captain screen (or read out the 12-character code, like `K7QF-M2XA-9TPC`). Codes work for 24 hours; **New code** replaces it. Opening the link fills the code in; typing it ignores case, spaces and dashes. On other phones: **Join with a code** as resident, caregiver, or neighbor; neighbors can opt in to wellness requests right on the join form. The caregiver links the resident's phone in **Setup**. The captain verifies neighbors in **Neighbors**. Neighbors explicitly opt in (on the join form or later) and need an approximate location. The captain can add real **Places with power** on the Dashboard; leave-by times use the nearest one, or assume about 15 minutes of travel when there is none. Declare an outage before testing a wellness check. To test a wellness check without waiting for a missed check-in, have the resident tap **I need help** (or the caregiver tap **Ask a neighbor to check now**).
 
 Note: the Supabase free plan can pause a project after a period of low activity. That's why the public link runs demo mode with no backend.
 
@@ -216,6 +216,8 @@ Resident screens use 64px+ tap targets, 20px+ text, and a persistent emergency c
 - **Device clocks**: live mode times events with each phone's clock. A phone that's minutes off shifts its own check-in times by that much.
 - **Total blackout**: with no signal at all, on-device features work (countdown, leave-by, plan, Call 911), but alerts can't go out. Neighborhood hotspot mode is future work.
 - Demo-mode taps made while "Walt's phone goes silent" is on still show up for everyone (one device plays every role). Real offline queuing is live mode.
+- **Offline map**: OpenStreetMap's free tile server doesn't allow offline use, so the map needs a connection (recently viewed tiles may still show from the browser's normal cache). Offline, the captain sees the priority list and everyone keeps their countdowns. A self-hosted or offline-licensed tile source would fix this.
+- **Rare incomplete realtime records**: twice in live testing, a realtime message left a member or household without a name for a moment, which crashed the screen. The sync now merges such updates into the existing row and skips incomplete new rows (the next pull brings the full row), and the app ignores incomplete rows. The server-side cause wasn't found.
 - The PWA build pins a patched glob dependency. Run the package advisory check before releasing a new lockfile.
 - **Overlap to mention**: Google's Personal Safety app has a "Safety check" that alerts emergency contacts if you don't respond. Porchlight's difference is device-runtime countdowns, leave-by, neighbor escalation with verified neighbors, the captain view, and area-outage logic. Verify Google's current feature set before the pitch.
 
@@ -245,6 +247,7 @@ Resident screens use 64px+ tap targets, 20px+ text, and a persistent emergency c
 - **Dec 11**: real iPhone 14 over Wi-Fi: full story passed; found and fixed the http-only `crypto.randomUUID` bug; made demo mode never dial.
 - **Dec 17**: local Supabase (CLI 3.7, Postgres 17, real auth + realtime), up to 5 simulated phones. Found and fixed: the database refused a caregiver linking the resident while creating the household. Added: synced deletes, escalation over fast-forwarded time (missed check-in → caregiver timeout → neighbor; dead phone → Unreachable), offline reload in live mode, leave + rejoin, accessibility fixes (0 WCAG A/AA violations), browser tests in CI.
 - **Dec 18**: reviewed and tested PR #1 (Flood button). Found and fixed: a Flood tap with the power on alerted nobody while telling the resident his contacts were alerted; water halfway up a stop sign read as ~38 cm ("high" confidence) because the sign's 5–7.5 ft mounting height was ignored (now 189–269 cm, "medium"); the resident's own Flood tap showed "A neighbor is calling 911 for you"; the Flood panel closed when the power state changed. Added browser and live-mode Flood tests.
+- **Dec 18 (later)**: after the release audit (PR #2), the live tests found that a neighbor's opt-in could silently disappear (the captain's verification and the neighbor's own edit both uploaded the whole profile, and the newer copy won) and a rare screen crash from incomplete realtime records. Fixed both, and removed the audit's trade-offs: readable 12-character join codes with a share link, opt-in at join, leave-by back in live mode with captain-added places. All suites pass: 106 unit, SQL, 22 browser (Chrome + WebKit), 6 live-mode.
 
 ## Project layout
 
@@ -264,6 +267,8 @@ supabase/
   config.jsonc                          local Supabase settings (anonymous sign-ins on)
   migrations/20261211000000_init.sql    tables, RLS, guard triggers, RPC functions, realtime
   migrations/20261217000000_soft_delete.sql
+  migrations/20261219000000_role_permissions.sql   per-role write rules, address reveal, 24-hour invitations
+  migrations/20261219010000_live_fixes.sql        server-side verification, readable join codes, opt-in at join, removable places
   tests/                                RLS tests run by scripts/test-sql.sh
 .github/workflows/  ci.yml (every push), live-e2e.yml (on demand)
 public/sample/nws-alert-sample.json     cached SAMPLE alert for demo mode

@@ -38,7 +38,7 @@ From spec v2, Section 4 (verified by the team before Dec 11):
 
 ## Data and services
 
-- Map tiles: OpenStreetMap (attribution shown on the map). Tile usage policy: https://operations.osmfoundation.org/policies/tiles/. The map uses normal browser HTTP caching. Offline screens use the priority list.
+- Map tiles: OpenStreetMap (attribution shown on the map). Tile usage policy: https://operations.osmfoundation.org/policies/tiles/. The policy doesn't permit offline use of tile.openstreetmap.org (checked Dec 18, 2026), so the app keeps only normal browser HTTP caching. Offline screens use the priority list.
 - All people, addresses, and phone numbers in the demo are fictional. Phone numbers use the 555-01xx range reserved for fiction.
 
 - Icons were generated for the reference prototype with Claude assistance. The stop-sign image used by the browser tests is synthetic and carries deliberately injected test metadata.
