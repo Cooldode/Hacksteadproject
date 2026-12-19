@@ -36,7 +36,7 @@ test('full story: Walt misses a check-in, Maria is alerted, Jordan checks on him
 
   // Caregiver timeout (15 min) passes in ~3 s at 300x.
   await page.getByRole('button', { name: '300×' }).click()
-  await expect(page.getByText(/Nearby verified neighbors have been asked/)).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText(/Wellness check open for nearby verified neighbors/)).toBeVisible({ timeout: 20_000 })
   await page.getByRole('button', { name: '1×' }).click()
 
   await viewAs(page, 'Denise')
@@ -127,4 +127,13 @@ test('no accessibility violations (WCAG 2.1 A/AA) on the main screens', async ({
     await viewAs(page, person)
     await check(person.toLowerCase())
   }
+})
+
+
+test('keyboard arrows move between demo roles', async ({ page }) => {
+  await openDemo(page)
+  await page.getByRole('tab', { name: /Walt/ }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('tab', { name: /Maria/ })).toBeFocused()
+  await expect(page.getByRole('tab', { name: /Maria/ })).toHaveAttribute('aria-selected', 'true')
 })

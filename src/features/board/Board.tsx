@@ -32,6 +32,15 @@ export function Board({ ctx }: { ctx: ViewCtx }) {
   const { data, me, db, now } = ctx
   const [filter, setFilter] = useState<Filter>('all')
   const [composing, setComposing] = useState(false)
+  const [writeError, setWriteError] = useState(false)
+  const updatePost = async (id: string, patch: Partial<Post>) => {
+    setWriteError(false)
+    try {
+      await updateRow<Post>(db, 'posts', id, patch)
+    } catch {
+      setWriteError(true)
+    }
+  }
   const names = Object.fromEntries(data.members.map((m) => [m.id, m.display_name.split(' (')[0]]))
   const posts = [...data.posts]
     .filter((p) => p.created_at <= now && (filter === 'all' || p.kind === filter))
@@ -58,11 +67,13 @@ export function Board({ ctx }: { ctx: ViewCtx }) {
           Post a need or offer
         </Button>
       )}
+      {writeError && <p role="alert">Could not save the change. Please try again.</p>}
       {posts.length === 0 && <EmptyState>Nothing posted yet.</EmptyState>}
       {posts.map((p) => {
         const km = haversineKm(myLat, myLng, p.coarse_lat, p.coarse_lng)
         const mine = p.author_id === me.id
         const claimedByMe = p.claimed_by === me.id
+        const canUpdate = ctx.mode === 'demo' || p.sync_status === 'synced'
         return (
           <Card key={p.id} className={p.status === 'resolved' ? 'opacity-60' : ''}>
             <div className="flex items-center justify-between gap-2 text-xs">
@@ -74,19 +85,23 @@ export function Board({ ctx }: { ctx: ViewCtx }) {
             <p className="mt-2 text-night-200">{p.text}</p>
             <p className="mt-1 text-xs text-night-400">
               {names[p.author_id] ?? 'Neighbor'} · about {formatDistance(km)} away
-              {p.status === 'claimed' && p.claimed_by && ` · ${names[p.claimed_by] ?? 'Someone'} is helping`}
+              {p.status === 'claimed' && p.claimed_by && (
+                ctx.mode === 'live' && p.sync_status !== 'synced'
+                  ? p.sync_status === 'rejected' ? ' · claim was declined' : ' · claim awaiting sync'
+                  : ` · ${names[p.claimed_by] ?? 'Someone'} is helping`
+              )}
               {p.status === 'resolved' && ' · resolved'}
             </p>
             {mentionsGenerator(p) && p.kind === 'offer' && <p className="mt-2 rounded-lg bg-night-800 p-2 text-xs text-porch-100">{GENERATOR_TIP}</p>}
-            {p.status !== 'resolved' && (
+            {canUpdate && p.status !== 'resolved' && (
               <div className="mt-3 flex flex-wrap gap-2">
                 {p.kind === 'need' && p.status === 'open' && !mine && (
-                  <Button size="sm" variant="primary" onClick={() => updateRow<Post>(db, 'posts', p.id, { status: 'claimed', claimed_by: me.id })}>
+                  <Button size="sm" variant="primary" onClick={() => void updatePost(p.id, { status: 'claimed', claimed_by: me.id })}>
                     I can help
                   </Button>
                 )}
                 {(mine || claimedByMe) && (
-                  <Button size="sm" onClick={() => updateRow<Post>(db, 'posts', p.id, { status: 'resolved' })}>
+                  <Button size="sm" onClick={() => void updatePost(p.id, { status: 'resolved' })}>
                     Mark resolved
                   </Button>
                 )}
@@ -103,21 +118,31 @@ function Composer({ ctx, onClose }: { ctx: ViewCtx; onClose: () => void }) {
   const [kind, setKind] = useState<PostKind>('need')
   const [category, setCategory] = useState<PostCategory>('power')
   const [text, setText] = useState('')
+  const [saveError, setSaveError] = useState(false)
+  const [saving, setSaving] = useState(false)
   const submit = async () => {
     if (!text.trim()) return
-    await addPost(ctx.db, {
-      group_id: ctx.data.group.id,
-      author_id: ctx.me.id,
-      kind,
-      category,
-      text: text.trim().slice(0, 280),
-      // Coarse location only (already rounded on the member record).
-      coarse_lat: ctx.me.coarse_lat ?? ctx.data.group.center_lat,
-      coarse_lng: ctx.me.coarse_lng ?? ctx.data.group.center_lng,
-      status: 'open',
-      claimed_by: null,
-    })
-    onClose()
+    setSaving(true)
+    setSaveError(false)
+    try {
+      await addPost(ctx.db, {
+        group_id: ctx.data.group.id,
+        author_id: ctx.me.id,
+        kind,
+        category,
+        text: text.trim().slice(0, 280),
+        // Coarse location only (already rounded on the member record).
+        coarse_lat: ctx.me.coarse_lat ?? ctx.data.group.center_lat,
+        coarse_lng: ctx.me.coarse_lng ?? ctx.data.group.center_lng,
+        status: 'open',
+        claimed_by: null,
+      })
+      onClose()
+    } catch {
+      setSaveError(true)
+    } finally {
+      setSaving(false)
+    }
   }
   return (
     <Card>
@@ -150,9 +175,10 @@ function Composer({ ctx, onClose }: { ctx: ViewCtx; onClose: () => void }) {
         aria-label="Post text"
       />
       {kind === 'offer' && mentionsGenerator({ category, text }) && <p className="mt-2 rounded-lg bg-night-800 p-2 text-xs text-porch-100">{GENERATOR_TIP}</p>}
-      <p className="mt-2 text-xs text-night-400">Shows your approximate location (about 100 m), never your address.</p>
+      {saveError && <p role="alert">Could not save this post. Please try again.</p>}
+      <p className="mt-2 text-xs text-night-400">Shows your approximate location. Keep names, addresses, phone numbers and medical details out of posts.</p>
       <div className="mt-3 flex gap-2">
-        <Button variant="primary" className="flex-1" disabled={!text.trim()} onClick={submit}>
+        <Button variant="primary" className="flex-1" disabled={!text.trim() || saving} onClick={submit}>
           Post
         </Button>
         <Button onClick={onClose}>Cancel</Button>

@@ -77,7 +77,7 @@ describe('Flood emergency uses the existing call + contact-alert path', () => {
     })
     expect(esc.state).toBe('EMERGENCY_911')
     const reasonText = esc.reasons.join(' ')
-    expect(reasonText).toContain('calling 911')
+    expect(reasonText).toContain('reported an emergency')
     expect(reasonText).toContain('Flood')
     expect(reasonText).toMatch(/\d{1,2}:\d{2}/)
     await db.delete()

@@ -38,7 +38,7 @@ export function storyHint(group: GroupModel, role: Role): string {
     case 'EMERGENCY_911':
       return walt.esc.emergencyBy === DEMO_IDS.walt
         ? 'Walt reported an emergency himself. Maria and Denise see it right away. Maria can close the case once it\'s handled.'
-        : 'Jordan reported an emergency. Porchlight never calls 911 itself; a person did. Maria can close the case afterward.'
+        : 'Jordan reported an emergency. Porchlight never calls 911 itself; a report was recorded. Maria can close the case afterward.'
     case 'UNREACHABLE_AREA_OUTAGE':
       return 'Walt is unreachable during a likely area network outage.'
   }

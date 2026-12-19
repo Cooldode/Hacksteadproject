@@ -1,5 +1,5 @@
 {
-  "_note": "SAMPLE DATA for Porchlight demo mode. Shaped like a response from https://api.weather.gov/alerts/active?point=LAT,LON but NOT a real alert. Text is written by the Porchlight team, not the National Weather Service.",
+  "_note": "SAMPLE DATA for Porchlight demo mode. Shaped like a response from https://api.weather.gov/alerts/active?point=LAT,LON but NOT a real alert. Synthetic Porchlight fixture for demonstration.",
   "type": "FeatureCollection",
   "features": [
     {

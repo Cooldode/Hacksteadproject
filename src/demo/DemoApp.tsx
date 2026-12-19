@@ -40,7 +40,13 @@ export function DemoApp() {
   // Simulated residents check in on time (demo only).
   useEffect(() => {
     if (!ready) return
-    const id = setInterval(() => void demoTick().catch(() => {}), 1000)
+    let working = false
+    const id = setInterval(() => {
+      if (working) return
+      working = true
+      void demoTick().catch(() => setError('Could not update the simulation.'))
+        .finally(() => { working = false })
+    }, 1000)
     return () => clearInterval(id)
   }, [ready, version])
 
@@ -60,12 +66,17 @@ export function DemoApp() {
 
   const onReset = useCallback(async () => {
     setReady(false)
-    await resetDemo()
-    setVersion((v) => v + 1)
-    setReady(true)
+    setError(null)
+    try {
+      await resetDemo()
+      setVersion((v) => v + 1)
+      setReady(true)
+    } catch {
+      setError('Could not reset the demo. Close other Porchlight tabs and try again.')
+    }
   }, [])
 
-  if (error) return <Shell mode="demo" onExit={() => setScreen('landing')}><p className="text-red-200">Demo failed to load: {error}</p></Shell>
+  if (error) return <Shell mode="demo" onExit={() => setScreen('landing')}><p role="alert" className="text-red-200">{error}</p><button type="button" onClick={() => void onReset()}>Retry demo setup</button></Shell>
   if (!ready || !data || !group) {
     return (
       <Shell mode="demo" onExit={() => setScreen('landing')}>

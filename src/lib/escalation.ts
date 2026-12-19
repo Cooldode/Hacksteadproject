@@ -97,7 +97,7 @@ export function sortEvents(events: EventRow[]): EventRow[] {
 export function activeOutageStart(sorted: EventRow[]): number | null {
   let start: number | null = null
   for (const e of sorted) {
-    if (e.type === 'outage_start') start = e.at
+    if (e.type === 'outage_start' && start == null) start = e.at
     else if (e.type === 'outage_end') start = null
   }
   return start
@@ -113,18 +113,9 @@ interface Snapshot {
   silent: boolean
   episodeEvents: EventRow[]
   outageEvents: EventRow[]
-  /** Events since power was last restored (or ever). Open cases are found here. */
+  /** Case history persists across changes in power. */
   caseEvents: EventRow[]
   lastConfirmedAt: number | null
-}
-
-/** Events after the most recent "power back on", without the outage markers. */
-function eventsSinceRestore(sorted: EventRow[]): EventRow[] {
-  let from = 0
-  sorted.forEach((e, i) => {
-    if (e.type === 'outage_end') from = i + 1
-  })
-  return sorted.slice(from).filter((e) => e.type !== 'outage_start' && e.type !== 'outage_end')
 }
 
 /** The facts escalation needs, before any decision. Also used for group stats. */
@@ -136,7 +127,7 @@ export function checkInSnapshot(
 ): Snapshot {
   const sorted = sortEvents(events.filter((e) => e.at <= now))
   const outageStartedAt = activeOutageStart(sorted)
-  const caseEvents = eventsSinceRestore(sorted)
+  const caseEvents = sorted
   if (outageStartedAt == null) {
     return {
       outageStartedAt: null,
@@ -155,13 +146,17 @@ export function checkInSnapshot(
   const outageEvents = sorted.filter((e) => e.at >= outageStartedAt && e.type !== 'outage_start')
   let episodeStart = outageStartedAt
   let lastConfirmedAt: number | null = null
-  for (const e of outageEvents) {
-    if (EPISODE_RESET.has(e.type)) episodeStart = Math.max(episodeStart, e.at)
+  let episodeIndex = 0
+  for (const [index, e] of outageEvents.entries()) {
+    if (EPISODE_RESET.has(e.type)) {
+      episodeStart = e.at
+      episodeIndex = index + 1
+    }
     if (e.type === 'check_in_ok' || e.type === 'result_ok' || e.type === 'result_needs_supplies') {
       lastConfirmedAt = e.at
     }
   }
-  const episodeEvents = outageEvents.filter((e) => e.at > episodeStart)
+  const episodeEvents = outageEvents.slice(episodeIndex)
   const interval = household.check_in_interval_min
   const deadline = interval == null ? null : episodeStart + interval * MIN
   const overdue = deadline != null && now > deadline
@@ -233,7 +228,7 @@ export function deriveEscalation(input: EscalationInput): EscalationResult {
     else if (e.type === 'result_ok' || e.type === 'case_closed') openCase = null
   }
   if (openCase?.type === 'result_emergency_911') {
-    reasons.push(`${who(openCase.actor_member_id)} reported an emergency and is calling 911 (${formatClock(openCase.at)})`)
+    reasons.push(`${who(openCase.actor_member_id)} reported an emergency (${formatClock(openCase.at)})`)
     if (openCase.note) reasons.push(openCase.note)
     return { ...base, state: 'EMERGENCY_911', reasons, emergencyBy: openCase.actor_member_id ?? null }
   }
@@ -241,7 +236,7 @@ export function deriveEscalation(input: EscalationInput): EscalationResult {
 
   // The current episode decides everything else.
   const E = snap.episodeEvents
-  const accept = last(E, (e) => e.type === 'neighbor_accept')
+  const accept = last(E, (e) => e.type === 'neighbor_accept' && now - e.at <= 12 * 60 * MIN)
   const help = E.find((e) => e.type === 'need_help')
   const helpBy: EscalationResult['helpRequestedBy'] = help
     ? help.actor_member_id != null && help.actor_member_id === household.caregiver_member_id

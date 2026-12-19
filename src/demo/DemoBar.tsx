@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Button } from '../components/ui'
+import { handleTabKeys } from '../components/tabKeys'
 import { getSpeed, setSpeed } from '../lib/clock'
 import type { GroupModel } from '../lib/householdModel'
 import { needsAttention } from '../lib/escalation'
@@ -55,19 +56,24 @@ export function DemoBar({
 
   const run = async (fn: () => Promise<string | null | void>) => {
     setMsg(null)
-    const r = await fn()
-    if (typeof r === 'string') setMsg(r)
+    try {
+      const message = await fn()
+      if (typeof message === 'string') setMsg(message)
+    } catch {
+      setMsg('Could not save the scenario change. Please try again.')
+    }
   }
 
   return (
     <nav aria-label="Demo: choose a person and control time" className="border-b border-night-800 bg-night-900 px-3 pb-3 pt-2">
-      <div className="grid grid-cols-4 gap-1" role="tablist" aria-label="View as">
+      <div className="grid grid-cols-4 gap-1" role="tablist" aria-label="View as" onKeyDown={handleTabKeys}>
         {ROLES.map((r) => (
           <button
             key={r.role}
             type="button"
             role="tab"
             aria-selected={role === r.role}
+            tabIndex={role === r.role ? 0 : -1}
             onClick={() => setRole(r.role)}
             className={`relative min-h-12 rounded-lg px-1 text-center leading-tight ${role === r.role ? 'bg-porch-400 text-night-950' : 'bg-night-800 text-night-200'}`}
           >
@@ -130,7 +136,7 @@ export function DemoBar({
           )}
         </div>
       )}
-      {msg && <p className="mt-2 text-sm text-amber-200">{msg}</p>}
+      {msg && <p className="mt-2 text-sm text-amber-200" role="status">{msg}</p>}
       <p className="mt-2 rounded-lg bg-night-800 px-3 py-2 text-sm text-porch-100" aria-live="polite">
         {storyHint(group, role)}
       </p>

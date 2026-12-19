@@ -118,9 +118,4 @@ export async function setSilent(keys: string[], silent: boolean): Promise<void> 
   }
 }
 
-export async function isSilent(key: string): Promise<boolean> {
-  const hb = await getDb('demo').device_heartbeats.where('household_id').equals(idFor(`household:${key}`)).first()
-  return hb?.silent_since != null
-}
-
 export { getSpeed, setSpeed }

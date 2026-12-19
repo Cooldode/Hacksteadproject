@@ -95,6 +95,7 @@ export interface SanitizedPhoto {
  * memory; nothing is stored or uploaded.
  */
 export async function sanitizePhoto(file: File): Promise<SanitizedPhoto> {
+  if (file.size > 12 * 1024 * 1024) throw new Error('Choose an image under 12 MB.')
   const bitmap = await createImageBitmap(file)
   try {
     const scale = Math.min(1, MAX_PHOTO_EDGE / Math.max(bitmap.width, bitmap.height))
@@ -106,9 +107,12 @@ export async function sanitizePhoto(file: File): Promise<SanitizedPhoto> {
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('Canvas is not available.')
     ctx.drawImage(bitmap, 0, 0, width, height)
-    const blob = await new Promise<Blob>((resolve, reject) => {
+    const encoded = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not process the photo.'))), 'image/jpeg', 0.85)
     })
+    // WebKit can add new EXIF to canvas JPEGs. Strip it before exposing the preview.
+    const bytes = stripJpegMetadata(new Uint8Array(await encoded.arrayBuffer()))
+    const blob = new Blob([Uint8Array.from(bytes)], { type: 'image/jpeg' })
     return { blob, width, height, previewUrl: URL.createObjectURL(blob) }
   } finally {
     bitmap.close()

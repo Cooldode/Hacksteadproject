@@ -5,11 +5,12 @@ export interface SyncStatus {
   /** 'online' only after a successful request to the server, not navigator.onLine. */
   state: 'online' | 'offline' | 'connecting'
   pending: number
+  rejected: number
   lastSyncAt: number | null
   error: string | null
 }
 
-let status: SyncStatus = { state: 'connecting', pending: 0, lastSyncAt: null, error: null }
+let status: SyncStatus = { state: 'connecting', pending: 0, rejected: 0, lastSyncAt: null, error: null }
 const listeners = new Set<() => void>()
 
 export function getSyncStatus(): SyncStatus {

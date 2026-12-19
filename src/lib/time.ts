@@ -1,6 +1,6 @@
 // Formatting helpers for durations and clock times.
 
-import { HOUR, MIN } from './config'
+import { MIN } from './config'
 
 /** "2h 10m", "45m", "under 1m". Negative durations are treated as 0. */
 export function formatDuration(ms: number): string {
@@ -29,8 +29,4 @@ export function formatAgo(ms: number, now: number): string {
   const d = now - ms
   if (d < MIN) return 'just now'
   return `${formatDuration(d)} ago`
-}
-
-export function hoursToMs(h: number): number {
-  return h * HOUR
 }

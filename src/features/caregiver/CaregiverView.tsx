@@ -84,7 +84,7 @@ function Status({ ctx, m }: { ctx: ViewCtx; m: HouseholdModel }) {
   const [priv, setPriv] = useState<HouseholdPrivate | null>(null)
   useEffect(() => {
     let alive = true
-    ctx.privateData.get(h.id).then((p) => alive && setPriv(p))
+    ctx.privateData.get(h.id).then((p) => alive && setPriv(p)).catch(() => alive && setPriv(null))
     return () => {
       alive = false
     }
@@ -141,7 +141,7 @@ function Status({ ctx, m }: { ctx: ViewCtx; m: HouseholdModel }) {
         <Banner tone="info">
           <p className="text-lg font-bold">Likely an area-wide network outage.</p>
           <p className="mt-1 text-sm">
-            {first} and several neighbors are unreachable, and nearby neighbors are probably offline too, so we're not sending wellness requests. Try{' '}
+            {first} and several neighbors are unreachable, and nearby neighbors are probably offline too, so automatic wellness requests are paused. Try{' '}
             {first}'s landline or your local non-emergency line. If {first}'s life-critical backup is running out, call 911. {critLine}
           </p>
           <div className="mt-3 grid gap-2">
@@ -165,7 +165,7 @@ function Status({ ctx, m }: { ctx: ViewCtx; m: HouseholdModel }) {
 
       {state === 'NEIGHBORS_NOTIFIED' && (
         <Banner tone="danger">
-          <p className="text-lg font-bold">Nearby verified neighbors have been asked to check on {first}.</p>
+          <p className="text-lg font-bold">Wellness check open for nearby verified neighbors to view.</p>
           <p className="mt-1 text-sm">{critLine}</p>
           <div className="mt-3 grid gap-2">
             {landline}

@@ -23,8 +23,8 @@ export const SAFE_RESIDUAL_PSI = 200
 
 /** Estimated minutes of continuous flow. Returns 0 at or below the safe residual. */
 export function cylinderMinutes(size: CylinderSize, gaugePsi: number, flowLpm: number): number {
-  if (!(flowLpm > 0)) throw new Error('Flow rate must be greater than 0 L/min')
-  if (!Number.isFinite(gaugePsi)) throw new Error('Gauge pressure must be a number')
+  if (!Number.isFinite(flowLpm) || flowLpm <= 0) throw new Error('Flow rate must be greater than 0 L/min')
+  if (!Number.isFinite(gaugePsi) || gaugePsi < 0) throw new Error('Gauge pressure must be a number')
   const usable = Math.max(0, gaugePsi - SAFE_RESIDUAL_PSI)
   return (usable * CYLINDER_FACTORS[size]) / flowLpm
 }

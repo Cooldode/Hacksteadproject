@@ -33,17 +33,6 @@ export default defineConfig({
         navigateFallback: '/index.html',
         runtimeCaching: [
           {
-            // Map tiles the user has actually looked at. We never pre-download
-            // tiles (OpenStreetMap's tile policy discourages bulk downloads).
-            urlPattern: /^https:\/\/tile\.openstreetmap\.org\/.*/,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'osm-tiles',
-              expiration: { maxEntries: 200, maxAgeSeconds: 7 * 24 * 3600 },
-              cacheableResponse: { statuses: [200] },
-            },
-          },
-          {
             urlPattern: /^https:\/\/api\.weather\.gov\/.*/,
             handler: 'NetworkFirst',
             options: {

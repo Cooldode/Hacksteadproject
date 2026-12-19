@@ -37,7 +37,7 @@ test('Flood with the power on alerts Maria and Denise, and never dials', async (
 
   // Walt's own tap: his screen must not say a neighbor is calling for him,
   // and the power is still on.
-  await expect(page.getByText(/You reported an emergency\. Maria can see it in Porchlight/)).toBeVisible()
+  await expect(page.getByText(/You reported an emergency/)).toBeVisible()
   await expect(page.getByText(/is calling 911 for you/)).toHaveCount(0)
   await expect(page.getByText('The power is on.')).toBeVisible()
 
@@ -89,11 +89,11 @@ test('flood photo: location data removed, stop-sign depth includes the sign heig
   const estimate = await page.getByText(/Estimated water depth:/).first().innerText()
   const minCm = Number(/(\d+(?:\.\d+)?) to/.exec(estimate)?.[1])
   expect(minCm, estimate).toBeGreaterThanOrEqual(152) // 5 ft: the lowest a stop sign is mounted
-  await expect(page.getByText(/^Confidence: medium/i)).toBeVisible()
+  await expect(page.getByText(/^Reference quality: medium/i)).toBeVisible()
   await noViolations(page)
 
-  await page.getByRole('button', { name: 'Send to my contacts' }).click()
-  await expect(page.getByRole('button', { name: 'Sent to my contacts' })).toBeVisible()
+  await page.getByRole('button', { name: 'Add estimate to report' }).click()
+  await expect(page.getByRole('button', { name: 'Estimate saved' })).toBeVisible()
   await viewAs(page, 'Maria')
   await expect(page.getByText(/Flood depth estimate: \d+/).first()).toBeVisible()
 })
