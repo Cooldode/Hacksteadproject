@@ -102,14 +102,13 @@ describe('estimateDepth: single reference object', () => {
 })
 
 describe('estimateDepth: multiple reference objects', () => {
-  it('combines objects conservatively and reports disagreement', () => {
+  it('abstains when reference objects disagree', () => {
     // Tire half under water: 30-37.5 cm. Curb half under water: 5-10 cm. They disagree.
     const result = estimateDepth([obs('car_tire', 0.4, 0.5, 0.1), obs('curb', 0.4, 0.5, 0.5)])
-    expect(result.reference_object).toBe('multiple')
-    expect(result.depth_min_cm).toBe(5)
-    expect(result.depth_max_cm).toBe(37.5)
-    expect(result.confidence).toBe('high')
-    expect(result.notes.join(' ')).toContain('Combined 2 reference objects')
+    expect(result.reference_object).toBeNull()
+    expect(result.depth_min_cm).toBeNull()
+    expect(result.depth_max_cm).toBeNull()
+    expect(result.confidence).toBe('low')
     expect(result.notes.join(' ').toLowerCase()).toContain('disagree')
   })
 
@@ -133,7 +132,7 @@ describe('estimateDepth: multiple reference objects', () => {
 describe('formatting', () => {
   it('converts cm to inches and formats a cm + inch range', () => {
     expect(cmToInches(2.54)).toBeCloseTo(1)
-    expect(formatDepthRangeCm(estimateDepth([obs('car_tire', 0.4, 0.5)]))).toBe('30 to 38 cm (12 to 15 in)')
+    expect(formatDepthRangeCm(estimateDepth([obs('car_tire', 0.4, 0.5)]))).toBe('30 to 38 cm (11 to 15 in)')
   })
 
   it('formats an unable result as Unable to estimate', () => {

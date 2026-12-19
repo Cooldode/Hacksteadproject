@@ -178,16 +178,13 @@ export function estimateDepth(observations: ReferenceObservation[]): DepthEstima
     notes.push(`Combined ${contributions.length} reference objects conservatively. The range covers all of them.`)
   }
 
-  // Report disagreement when two objects' ranges do not overlap.
+  // Conflicting references do not support a usable estimate.
   for (let i = 0; i < contributions.length; i++) {
     for (let j = i + 1; j < contributions.length; j++) {
       const a = contributions[i]
       const b = contributions[j]
       if (a.maxCm < b.minCm || b.maxCm < a.minCm) {
-        notes.push(
-          `Reference objects disagree: ${REFERENCE_OBJECTS[a.type].label} suggests ${floorTenth(a.minCm)}–${ceilTenth(a.maxCm)} cm, ` +
-            `${REFERENCE_OBJECTS[b.type].label} suggests ${floorTenth(b.minCm)}–${ceilTenth(b.maxCm)} cm.`,
-        )
+        return unable(['Reference objects disagree. Verify your markings or skip the estimate.'], observations[0])
       }
     }
   }
@@ -212,10 +209,10 @@ export function cmToInches(cm: number): number {
 /** Human-readable range. Always says "Unable to estimate" when there is no range. */
 export function formatDepthRangeCm(estimate: DepthEstimate): string {
   if (estimate.depth_min_cm == null || estimate.depth_max_cm == null) return UNABLE_TO_ESTIMATE
-  const cmMin = Math.round(estimate.depth_min_cm)
-  const cmMax = Math.round(estimate.depth_max_cm)
-  const inMin = Math.round(cmToInches(estimate.depth_min_cm))
-  const inMax = Math.round(cmToInches(estimate.depth_max_cm))
+  const cmMin = Math.floor(estimate.depth_min_cm)
+  const cmMax = Math.ceil(estimate.depth_max_cm)
+  const inMin = Math.floor(cmToInches(estimate.depth_min_cm))
+  const inMax = Math.ceil(cmToInches(estimate.depth_max_cm))
   return `${cmMin} to ${cmMax} cm (${inMin} to ${inMax} in)`
 }
 

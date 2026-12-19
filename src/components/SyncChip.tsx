@@ -10,6 +10,9 @@ export function SyncChip({ mode }: { mode: Mode }) {
   if (mode === 'demo') {
     return <Chip tone="info">Demo mode</Chip>
   }
+  if (s.rejected > 0) {
+    return <Chip tone="warn">{s.rejected} {s.rejected === 1 ? 'update needs' : 'updates need'} review · reopen the affected screen</Chip>
+  }
   if (s.state === 'offline') {
     return (
       <Chip tone="warn">

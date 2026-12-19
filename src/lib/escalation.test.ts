@@ -241,15 +241,23 @@ describe('deriveEscalation: emergencies without a power outage (Flood button)', 
     expect(r.outageStartedAt).toBe(T0 + 10 * MIN)
   })
 
-  it('an emergency from an earlier outage ends when power is restored (unchanged)', () => {
+  it('keeps the original outage start when a second device reports the same outage', () => {
+    const events = [ev('outage_start', T0, 'maria'), ev('outage_start', T0 + 10 * MIN, 'walt')]
+    const result = esc(events, T0 + 20 * MIN)
+    expect(result.outageStartedAt).toBe(T0)
+  })
+
+  it('an emergency stays open after power returns until the caregiver closes it', () => {
     const events = [
       ev('outage_start', T0, 'maria'),
       ev('result_emergency_911', T0 + 10 * MIN, 'jordan'),
       ev('outage_end', T0 + 1 * HOUR, 'maria'),
     ]
-    expect(esc(events, T0 + 2 * HOUR).state).toBe('NO_OUTAGE')
+    expect(esc(events, T0 + 2 * HOUR).state).toBe('EMERGENCY_911')
     const again = [...events, ev('outage_start', T0 + 3 * HOUR, 'maria')]
-    expect(esc(again, T0 + 3 * HOUR + 5 * MIN).state).toBe('OK')
+    expect(esc(again, T0 + 3 * HOUR + 5 * MIN).state).toBe('EMERGENCY_911')
+    const closed = [...again, ev('case_closed', T0 + 3 * HOUR + 6 * MIN, 'maria')]
+    expect(esc(closed, T0 + 3 * HOUR + 7 * MIN).state).toBe('OK')
   })
 
   it('names the neighbor who reported it', () => {

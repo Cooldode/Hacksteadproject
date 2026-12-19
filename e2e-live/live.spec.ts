@@ -31,7 +31,7 @@ async function startNeighborhood(page: Page, name: string): Promise<string> {
   await page.getByLabel('Your name (shown to the group)').fill(name)
   await page.getByRole('button', { name: 'Create' }).click()
   await expect(page.getByText(/join code/).first()).toBeVisible({ timeout: 20_000 })
-  return (await page.locator('body').innerText()).match(/join code\s+([A-Z]+-\d{4})/)![1]
+  return (await page.locator('body').innerText()).match(/join code\s+([A-F0-9-]{36})/)![1]
 }
 
 async function join(page: Page, name: string, code: string, role: 'Resident' | 'Caregiver' | 'Neighbor') {
@@ -90,6 +90,7 @@ async function verify(denise: Page, jordan: Page) {
   await denise.getByRole('tab', { name: 'Neighbors' }).click()
   await denise.locator('section', { hasText: 'Jordan' }).getByRole('button', { name: 'Verify' }).click()
   await expect(jordan.getByText('Requests near you')).toBeVisible({ timeout: 30_000 })
+  await jordan.getByLabel('I can receive nearby wellness requests').check()
   await denise.getByRole('tab', { name: 'Dashboard' }).click()
 }
 
@@ -143,7 +144,7 @@ test('sync, airplane mode, and address privacy across five phones', async ({ bro
     id: crypto.randomUUID(), group_id: groupId, household_id: hid, actor_member_id: eveId,
     type: 'neighbor_accept', at: now, note: '', created_at: now, updated_at: now,
   })
-  expect(accept.status).toBe(201)
+  expect(accept.status).toBe(400)
   expect((await api(eve.page, 'POST', '/rest/v1/rpc/get_household_private', { p_household_id: hid })).body).toEqual([])
   expect([401, 403]).toContain((await api(eve.page, 'GET', '/rest/v1/household_private?select=*')).status)
 
@@ -246,7 +247,7 @@ test('Flood with the power on reaches the caregiver and captain (911 link blocke
   await expect(flood).toHaveAttribute('href', 'tel:911')
   await flood.click()
 
-  await expect(walt.page.getByText(/You reported an emergency\. Maria can see it in Porchlight/)).toBeVisible()
+  await expect(walt.page.getByText(/You reported an emergency/)).toBeVisible()
   await expect(walt.page.getByText('The power is on.')).toBeVisible()
   await expect(maria.page.getByText(/Walt T\. reported an emergency/)).toBeVisible({ timeout: 30_000 })
   await expect(denise.page.getByText('Emergency: 911').first()).toBeVisible({ timeout: 30_000 })

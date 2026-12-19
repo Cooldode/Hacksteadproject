@@ -16,7 +16,7 @@ export function Landing() {
       </div>
       <p className="mt-6 text-xl leading-snug text-night-200">
         Watches over people who live alone with medical devices during winter power outages. It counts down their backup power, checks they're OK on a timer, and if they stop
-        responding it alerts family, then nearby verified neighbors, <em>before</em> it becomes a 911 call.
+        responding it shows a missed check-in to family, then opens a request for nearby verified neighbors.
       </p>
       <button
         type="button"
@@ -32,16 +32,13 @@ export function Landing() {
 
       <ul className="mt-8 space-y-3 text-night-200">
         <li>
-          <strong className="text-porch-200">Does not replace 911.</strong> It covers the hours before you'd need to call. Call 911 is one tap away on every screen, and Porchlight never
-          calls 911 by itself.
+          <strong className="text-porch-200">Does not replace 911.</strong> Call 911 on your phone when you need emergency help. Porchlight shows simulated emergency actions in the public demo.
         </li>
         <li>
-          <strong className="text-porch-200">Built for patchy connections.</strong> The countdown, leave-by time, and plan work with no signal. Alerts go out when any signal returns,
-          and if someone can't be reached, it says "unreachable" instead of guessing.
+          <strong className="text-porch-200">Built for patchy connections.</strong> The countdown, leave-by time, and plan work with no signal. In live testing, updates appear in Porchlight after sync. A silent phone is marked unreachable when a check-in is overdue.
         </li>
         <li>
-          <strong className="text-porch-200">Private by design.</strong> Others see a rounded location. An address is revealed only to a verified neighbor who accepts a wellness
-          check.
+          <strong className="text-porch-200">Fictional test data.</strong> The demo uses made-up addresses. Live testing is for private groups using fictional data in the U.S.
         </li>
       </ul>
 
@@ -52,6 +49,7 @@ export function Landing() {
       )}
       <footer className="mt-auto pt-8">
         <Disclaimer />
+        {import.meta.env.PROD && <a href="/third-party-notices.txt" className="text-sm text-night-300 underline">Third-party notices</a>}
       </footer>
     </main>
   )

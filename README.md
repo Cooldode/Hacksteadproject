@@ -1,12 +1,10 @@
 # Porchlight
 
-**Porchlight watches over people who live alone with medical needs during winter power outages: it counts down their backup power, checks they're OK on a timer, and if they stop responding it alerts their family and then nearby verified neighbors, before it becomes a 911 call.**
+**Porchlight is a Winter Emergency Services prototype for people who live alone and rely on medical equipment, their caregivers, and nearby volunteers.** In a fictional northern Michigan ice storm, follow Walt’s backup oxygen estimate and watch a missed check-in turn into a neighborhood wellness check.
 
-- It does **not** replace 911, and it **never** calls 911 by itself. "Call 911" is one tap away on every resident and neighbor screen.
-- It's built for **patchy** connectivity. The countdown, leave-by time, plan, and Call 911 work with zero signal. Alerts go out when any signal returns. If someone can't be reached, it says "unreachable" instead of guessing.
-- It works with existing tools (Emergency SOS, Medical ID, Smart911, utility medical programs) instead of rebuilding them.
+The public demo runs without an account or a backend. After an online visit and service worker installation, the cached app can reopen offline. Live testing is for private groups using fictional data in the U.S. Updates appear inside Porchlight after sync and recipients must open the app. Live emergency links open the phone’s dialer. Demo actions record a simulation. Backup and travel times are planning estimates.
 
-> Built for Hackstead: Winterfest (theme: Winter Emergency Services). All demo data is fictional. Not a medical device. Estimates only. Security is demo-grade (see [Privacy](#privacy-enforced-by-the-database-not-just-hidden-in-the-ui)).
+See [AI and team contributions](AI_USAGE.md), [data and safety sources](SOURCES.md), and [submission materials](SUBMISSION.md).
 
 **Contents:** [Quick start](#quick-start) · [Try the demo](#try-the-demo) · [Testing](#testing) · [Live mode](#live-mode-optional-for-syncing-real-phones) · [Deploy](#deploy-vercel) · [How it works](#how-it-works) · [Known limitations](#known-limitations-honest-list) · [Acceptance tests](#acceptance-tests-spec-section-15) · [Project layout](#project-layout)
 
@@ -17,8 +15,11 @@
 Requires **Node 22.12+**.
 
 ```bash
-npm install
-npm run dev        # http://localhost:5173, also reachable from phones on your Wi-Fi
+npm ci
+npm run dev        # http://localhost:5173
+# For the production build and using the service worker locally:
+npm run build
+npm run preview    # http://localhost:4173
 ```
 
 Open it and tap **Try the demo**. No accounts, no backend, no `.env` needed.
@@ -56,9 +57,9 @@ On Walt's (resident) screen there is a large **Flood** button. It works like the
 An **optional** photo step can estimate water depth. It is skippable at any time and never blocks the call or the alert.
 
 - Take or choose a photo. The app asks for camera/photo access only at that moment, with a plain-language reason. The photo is re-encoded on a canvas to strip EXIF/GPS, stays in memory on the phone, and is never uploaded or stored.
-- Put a box around a reference object (car tire, stop sign, adult, or curb), mark how much is under water, and tap **Estimate depth**. The result card highlights the reference object and shows a **range in cm and inches**, a **confidence level**, and the warning: "Do not drive or walk through floodwater. This estimate may be wrong." If no usable object is found or confidence is low, it says **Unable to estimate**.
-- **Send to my contacts** adds the estimate text to the same in-app alert (it is not a text message; no SMS or push channel exists).
-- Several reference objects are combined conservatively, and disagreement is reported.
+- Put a box around a reference object (car tire, stop sign, adult, or curb), mark how much is under water, and tap **Estimate depth**. The result card highlights the reference object and shows a **range in cm and inches**, an unvalidated **reference-quality rating**, and the warning: "Do not drive or walk through floodwater. This estimate may be wrong." If no usable object is found or confidence is low, it says **Unable to estimate**.
+- **Add estimate to report** saves the estimate text in the in-app report. Live participants see it after sync.
+- The estimator abstains when reference ranges disagree. It has no measured accuracy claim.
 - On-device detector hook: `src/flood/detector.ts` can accept a future on-device model, with manual placement as the fallback. No model or new dependency is bundled.
 
 The pure depth code is in `src/flood/` (`referenceObjects.ts` holds approximate ranges). The evaluation harness reads `src/flood/eval/labels.csv` (see `src/flood/eval/README.md`). **No accuracy numbers are claimed** until real labeled photos are collected. Run it with `npm run flood:eval`.
@@ -68,17 +69,17 @@ The pure depth code is in `src/flood/` (`referenceObjects.ts` holds approximate 
 | Command | What it checks | Needs |
 |---|---|---|
 | `npm run lint` | oxlint (0 warnings) | – |
-| `npm test` | 95 Vitest tests: time-left and leave-by math, cylinder helper, escalation rules (including regressions for the spec v2 bugs and emergencies with the power on), the whole demo story on the logic level, sync outbox, soft deletes, flood depth math, photo cleaning | – |
+| `npm test` | 97 Vitest tests: time-left and leave-by math, cylinder helper, escalation rules (including regressions for the spec v2 bugs and emergencies with the power on), the whole demo story on the logic level, sync outbox, soft deletes, flood depth math, photo cleaning | – |
 | `npm run build` | Type check + production build with service worker | – |
 | `npm run test:sql` | All migrations + Row Level Security tests (who can see/change what, address reveal rules, soft delete) on a throwaway Postgres | PostgreSQL 15+ server tools (`brew install postgresql@16` / `apt install postgresql`) |
-| `npm run e2e` | 10 browser tests × 2 engines (Chrome on a Pixel 7, WebKit/Safari on an iPhone 14): full story, never dials in demo, unreachable, area outage, reset, offline reload, WCAG 2.1 A/AA accessibility, Flood button (alert with the power on, photo location data removed, stop-sign depth) | Once: `npm run e2e:install` |
+| `npm run e2e` | 11 browser tests × 2 engines (Chrome on a Pixel 7, WebKit/Safari on an iPhone 14): full story, never dials in demo, unreachable, area outage, reset, offline reload, WCAG 2.1 A/AA accessibility, Flood button (alert with the power on, photo location data removed, stop-sign depth) | Once: `npm run e2e:install` |
 | `npm run e2e:live` | 4 live-mode tests with up to 5 simulated phones on a **local Supabase**: sync, airplane-mode outbox, address privacy, escalation over (fast-forwarded) time, unreachable phone, removing a device syncs, Flood alert reaches caregiver and captain (the test blocks the 911 link) | Docker + `npm run db:start` |
 
 **CI:** every push and pull request runs lint, unit tests, build, SQL tests, and the browser tests (`.github/workflows/ci.yml`). The heavier live-mode tests run on demand: GitHub → **Actions** → **Live mode tests (local Supabase)** → **Run workflow**.
 
 ### Testing on a real phone over Wi-Fi
 
-`npm run dev` (or `npm run preview`) listens on your network. On a phone on the same Wi-Fi, open `http://<your-computer-name>.local:5173` (or the IP Vite prints). Over plain http the app works, but there's no service worker, so no offline mode or install. Test those on the HTTPS Vercel link. (Lesson learned on a real iPhone: `crypto.randomUUID()` doesn't exist on plain-http pages, so IDs use a `getRandomValues` fallback.)
+`npm run dev` (or `npm run preview`) listens on your network. On a phone on the same Wi-Fi, open `http://<your-computer-name>.local:5173` in dev mode or `http://<your-computer-name>.local:4173` in preview (or use the IP Vite prints). Over plain http the app works, but there's no service worker, so no offline mode or install. Test those on the final HTTPS deployment. (Lesson learned on a real iPhone: `crypto.randomUUID()` doesn't exist on plain-http pages, so IDs use a `getRandomValues` fallback.)
 
 ---
 
@@ -111,7 +112,7 @@ Then `npm run dev`. The migrations in `supabase/migrations/` are applied automat
 
 ### Using it
 
-The landing page shows a small "Live mode" link once the two variables are set. On phone 1: **Start a neighborhood** (you become block captain). Share the join code. On other phones: **Join with a code** as resident, caregiver, or neighbor. The caregiver links the resident's phone in **Setup**. The captain verifies neighbors in **Neighbors**. To test a wellness check without waiting for a missed check-in, have the resident tap **I need help** (or the caregiver tap **Ask a neighbor to check now**).
+The landing page shows a small "Live mode" link once the two variables are set. On phone 1: **Start a neighborhood** (you become block captain). Share the 24-hour join code from the captain screen. The captain can renew it. On other phones: **Join with a code** as resident, caregiver, or neighbor. The caregiver links the resident's phone in **Setup**. The captain verifies neighbors in **Neighbors**. Neighbors explicitly opt in and can set an approximate location. Declare an outage before testing a wellness check. To test a wellness check without waiting for a missed check-in, have the resident tap **I need help** (or the caregiver tap **Ask a neighbor to check now**).
 
 Note: the Supabase free plan can pause a project after a period of low activity. That's why the public link runs demo mode with no backend.
 
@@ -131,9 +132,9 @@ Note: the Supabase free plan can pause a project after a period of low activity.
 UI ──reads/writes──▶ Dexie (IndexedDB) ◀──push/pull──▶ sync module ──▶ Supabase (live mode only)
 ```
 
-- The UI **only** talks to the local database. Every write gets a client-generated UUID and `sync_status: 'pending'` (that's the outbox).
+- Most role-screen writes go to the local database first. Join, invitation renewal and authorized private-detail reads use the server. Outbox records carry a client-generated UUID and `sync_status: 'pending'` (that's the outbox).
 - **Two local databases**: `porchlight-demo` (seeded, never synced) and `porchlight-live`. Demo data can never leak to the server, and "Reset demo" can never touch live data.
-- `src/sync/` is the only code that talks to Supabase, and it's loaded lazily. The demo bundle contains no Supabase code at all.
+- `src/sync/` handles the outbox, and only live mode executes its network sync. The demo makes zero Supabase API requests. Workbox may precache the lazy live bundle.
 - **Flushing on iOS**: Safari has no Background Sync API, so the outbox is flushed on the `online` event, on visibility/focus, after every local write, and every 15 s while the app is open. "Online" means a Supabase request actually succeeded, not `navigator.onLine`.
 - **Conflicts**: almost everything is append-only events with client IDs, so conflicts are rare. Editable records use last-write-wins on `updated_at` (a server trigger ignores an older edit that arrives late). Clients pull by a **server-set** `synced_at`, so a phone with a wrong clock can't hide its changes. If the server refuses one row, it's marked `rejected` so it can't block the outbox forever.
 - **Deletes** (removing a device or contact in Setup) are synced as `deleted = true`, because a real delete would never leave the phone.
@@ -160,7 +161,7 @@ Only human actions are stored (the `events` table). The state is **recomputed** 
 
 Rules, first match wins:
 
-1. An open **Emergency: calling 911** report stays until a caregiver or neighbor closes it. Walt's own "I'm OK" doesn't clear it.
+1. An open **Emergency: 911** report stays until a caregiver closes it or an authorized wellness result resolves it. A regular check-in or restoration of power leaves the emergency open.
 2. Everything else only looks at the current **episode**: events after the latest of outage start, "I'm OK", a neighbor's result, or a closed case.
 3. A neighbor accepted → **Neighbor on the way**.
 4. Someone tapped "I need help" (resident or caregiver) → **Neighbors asked**. A caregiver's ack does *not* cancel it.
@@ -193,18 +194,18 @@ One design change: v2 marked a device **unreachable** after 30 minutes without a
 
 Each row shows *why* it's ranked there, e.g. "Missed the 3:30pm check-in · No check-in for 2h 1m · Oxygen ~4h 14m left · Lives alone".
 
-### Privacy: enforced by the database, not just hidden in the UI
+### Privacy boundaries for live testing
 
 - Anything public (board posts, map, the household row) has coordinates rounded to 3 decimals (about 100 m). The server rounds member and group locations too.
 - Exact location, address, access notes, and landline live only in `household_private`. That table has Row Level Security **on with no policies**, so there's no direct read or write.
 - The only way to read it is `get_household_private()`, which answers for the household's caregiver or resident, or for a **verified** neighbor in the same group who **accepted a wellness check in the last 12 hours during an active outage**. Every reveal to a neighbor is written to `reveal_log`, which only the captain can read.
 - Guards: you can't make yourself caregiver of someone else's household, link a non-resident (or yourself) as their resident, verify yourself, change your role, or post an event as someone else. `npm run test:sql` checks this against a real Postgres, and `npm run e2e:live` checks it through the real Supabase API.
 
-**Limit (say this if a judge asks):** this is demo-grade. Anyone with the join code can join, and the captain's "verify" is a simulated trust model. A verified neighbor can record an "accept" for any household during an outage. Real deployment would need real identity and an audit process.
+Use fictional data for live tests. Joining uses an anonymous account and an invitation valid for 24 hours. The database checks group, role and ownership on writes. Exact address access requires household ownership or a current accepted assignment for a verified, opted-in neighbor within the configured radius. Returning to the join screen keeps browser data for the next visit. Clear the app’s site data through browser settings when testing is finished and the test outbox is empty.
 
 ### Accessibility
 
-Resident screens use 64px+ tap targets, 20px+ text, and at most 3 actions. Every screen has one main heading and labeled regions, and the automated check (axe-core, WCAG 2.1 A/AA) runs in CI on the landing page and all four role screens.
+Resident screens use 64px+ tap targets, 20px+ text, and a persistent emergency control on resident and neighbor screens. Every screen has one main heading and labeled regions, and the automated check (axe-core, WCAG 2.1 A/AA) runs in CI on the landing page and all four role screens.
 
 ---
 
@@ -215,7 +216,7 @@ Resident screens use 64px+ tap targets, 20px+ text, and at most 3 actions. Every
 - **Device clocks**: live mode times events with each phone's clock. A phone that's minutes off shifts its own check-in times by that much.
 - **Total blackout**: with no signal at all, on-device features work (countdown, leave-by, plan, Call 911), but alerts can't go out. Neighborhood hotspot mode is future work.
 - Demo-mode taps made while "Walt's phone goes silent" is on still show up for everyone (one device plays every role). Real offline queuing is live mode.
-- `npm audit` reports moderate issues in build-time dependencies of the PWA plugin (`workbox-build` → `minimatch`). They don't ship to users. The suggested "fix" downgrades the plugin, so we left it.
+- The PWA build pins a patched glob dependency. Run the package advisory check before releasing a new lockfile.
 - **Overlap to mention**: Google's Personal Safety app has a "Safety check" that alerts emergency contacts if you don't respond. Porchlight's difference is device-runtime countdowns, leave-by, neighbor escalation with verified neighbors, the captain view, and area-outage logic. Verify Google's current feature set before the pitch.
 
 ## Acceptance tests (spec Section 15)
@@ -238,6 +239,8 @@ Resident screens use 64px+ tap targets, 20px+ text, and at most 3 actions. Every
 | 10 | Safari on iPhone, Chrome on Android | Real iPhone 14 (iOS 27.2.1 Safari, Dec 11): full story passed. `e2e` covers the WebKit and Chrome engines. **A real Android phone is still untested.** |
 
 ### Verification log
+
+- **Release branch**: fresh Node 22 install, 97 Vitest tests, 22 Chromium/WebKit browser checks, production build and PostgreSQL migration and policy tests. The Docker-backed live suite remains a separate verification step.
 
 - **Dec 11**: real iPhone 14 over Wi-Fi: full story passed; found and fixed the http-only `crypto.randomUUID` bug; made demo mode never dial.
 - **Dec 17**: local Supabase (CLI 3.7, Postgres 17, real auth + realtime), up to 5 simulated phones. Found and fixed: the database refused a caregiver linking the resident while creating the household. Added: synced deletes, escalation over fast-forwarded time (missed check-in → caregiver timeout → neighbor; dead phone → Unreachable), offline reload in live mode, leave + rejoin, accessibility fixes (0 WCAG A/AA violations), browser tests in CI.

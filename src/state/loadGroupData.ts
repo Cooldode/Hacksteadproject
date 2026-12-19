@@ -23,7 +23,7 @@ export async function loadGroupData(db: PorchlightDB, groupId: string): Promise<
     sources: sources.filter((s) => !s.deleted),
     contacts: contacts.filter((c) => !c.deleted),
     members,
-    events,
+    events: events.filter((event) => event.sync_status !== 'rejected'),
     posts,
     places,
     heartbeats,

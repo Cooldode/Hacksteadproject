@@ -5,19 +5,11 @@ import { useState } from 'react'
 import { Button, Card, SectionTitle } from '../components/ui'
 import { newId } from '../db/repo'
 import { getDb } from '../db/schema'
-import { DEMO_CENTER } from '../db/seed'
 import type { Group, Member, Role } from '../lib/types'
 import { ensureSignedIn, supabase } from '../sync/client'
 import { saveSession, type LiveSession } from './session'
 
 const input = 'w-full rounded-lg border border-night-600 bg-night-950 px-3 py-2 text-base'
-
-function randomCode(): string {
-  const words = ['SNOW', 'ICE', 'PINE', 'LAMP', 'BIRCH', 'FROST', 'CEDAR', 'PORCH']
-  const w = words[Math.floor(Math.random() * words.length)]
-  const n = Math.floor(1000 + Math.random() * 9000)
-  return `${w}-${n}`
-}
 
 function getPosition(): Promise<{ lat: number; lng: number } | null> {
   return new Promise((resolve) => {
@@ -47,19 +39,21 @@ export function JoinScreen({ onJoined }: { onJoined: (s: LiveSession) => void })
 
   const submit = async () => {
     setError(null)
-    if (!name.trim()) return setError('Enter your name.')
+    if (!name.trim()) return setError('Enter a fictional display name.')
+    if (mode === 'join' && !code.trim()) return setError('Enter the join code.')
     setBusy(true)
     try {
       await ensureSignedIn()
       const memberId = newId()
       const pos = await getPosition()
       if (mode === 'create') {
-        const center = pos ?? DEMO_CENTER
+        if (!pos) throw new Error('To start a live test neighborhood, allow location access. You can still join an existing test or open the demo.')
+        const center = pos
         for (let attempt = 0; attempt < 3; attempt++) {
           const { data, error: e } = await supabase().rpc('create_group', {
             p_group_id: newId(),
             p_name: groupName.trim() || `${name.trim()}'s neighborhood`,
-            p_join_code: randomCode(),
+            p_join_code: newId(),
             p_center_lat: center.lat,
             p_center_lng: center.lng,
             p_member_id: memberId,
@@ -132,7 +126,7 @@ export function JoinScreen({ onJoined }: { onJoined: (s: LiveSession) => void })
           <>
             <label className="mt-3 block text-sm font-semibold">
               Join code
-              <input className={`${input} font-mono uppercase`} value={code} onChange={(e) => setCode(e.target.value)} placeholder="SNOW-1234" />
+              <input className={`${input} font-mono uppercase`} value={code} onChange={(e) => setCode(e.target.value)} placeholder="Paste your join code" />
             </label>
             <fieldset className="mt-3">
               <legend className="text-sm font-semibold">I am a…</legend>
@@ -156,7 +150,7 @@ export function JoinScreen({ onJoined }: { onJoined: (s: LiveSession) => void })
           </label>
         )}
         <p className="mt-3 text-xs text-night-400">
-          We ask for this phone's location once and store it rounded to about 100 m. You can say no; the map just centers somewhere default.
+          We ask for this phone's location once and store it rounded to about 100 m. Creating a test neighborhood needs a location. You can join without one and choose an approximate location later.
         </p>
         {error && <p className="mt-3 rounded-lg bg-red-950 p-2 text-sm text-red-100">{error}</p>}
         <Button variant="primary" className="mt-4 w-full" disabled={busy} onClick={submit}>

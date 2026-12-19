@@ -1,62 +1,78 @@
-// Prep mode: National Weather Service active alerts for the household location.
-// Demo mode ALWAYS uses a cached sample alert (there may be no real storm when
-// judges look). Live mode asks api.weather.gov; if that fails we say so rather
-// than inventing an alert.
-
 import { useEffect, useState } from 'react'
 import type { Mode } from '../db/schema'
 
-interface NwsFeature {
-  properties: { event: string; headline: string | null; areaDesc: string; expires: string | null; senderName?: string }
+interface NwsAlert {
+  event: string
+  headline: string | null
+  expires: string | null
+  severity?: string
 }
 
 const WINTER = /winter|ice|blizzard|freez|snow|wind chill|cold/i
-
-type State =
-  | { kind: 'loading' }
-  | { kind: 'alerts'; items: NwsFeature['properties'][]; sample: boolean }
-  | { kind: 'none' }
-  | { kind: 'error' }
+const severityRank: Record<string, number> = { Extreme: 0, Severe: 1, Moderate: 2, Minor: 3 }
 
 export function PrepBanner({ mode, lat, lng, inOutage }: { mode: Mode; lat: number; lng: number; inOutage: boolean }) {
-  const [state, setState] = useState<State>({ kind: 'loading' })
+  const sample = mode === 'demo'
+  const url = sample
+    ? '/sample/nws-alert-sample.json'
+    : `https://api.weather.gov/alerts/active?point=${lat.toFixed(3)},${lng.toFixed(3)}`
+  const [status, setStatus] = useState<{ url: string; checkedAt: number; alerts: NwsAlert[] | null }>()
+  const [time, setTime] = useState(Date.now)
 
   useEffect(() => {
-    let cancelled = false
-    const url =
-      mode === 'demo'
-        ? '/sample/nws-alert-sample.json'
-        : `https://api.weather.gov/alerts/active?point=${lat.toFixed(4)},${lng.toFixed(4)}`
-    fetch(url, { headers: { Accept: 'application/geo+json' } })
-      .then((r) => {
-        if (!r.ok) throw new Error(String(r.status))
-        return r.json()
-      })
-      .then((json: { features?: NwsFeature[] }) => {
-        if (cancelled) return
-        const items = (json.features ?? []).map((f) => f.properties).filter((p) => WINTER.test(p.event))
-        setState(items.length ? { kind: 'alerts', items, sample: mode === 'demo' } : { kind: 'none' })
-      })
-      .catch(() => !cancelled && setState({ kind: 'error' }))
-    return () => {
-      cancelled = true
+    const controller = new AbortController()
+    let disposed = false
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    const check = async () => {
+      timeout = setTimeout(() => controller.abort(), 8000)
+      try {
+        const response = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/geo+json' } })
+        if (!response.ok) throw new Error(String(response.status))
+        const json = await response.json() as { features?: { properties?: NwsAlert }[] }
+        if (!Array.isArray(json.features)) throw new Error('Invalid alert feed')
+        const alerts = json.features.flatMap(({ properties }) =>
+          properties && typeof properties.event === 'string' && WINTER.test(properties.event) ? [properties] : [])
+        if (!disposed) setStatus({ url, checkedAt: Date.now(), alerts })
+      } catch {
+        if (!disposed) setStatus({ url, checkedAt: Date.now(), alerts: null })
+      } finally {
+        clearTimeout(timeout)
+      }
     }
-  }, [mode, lat, lng])
+    void check()
+    const ticker = sample ? undefined : setInterval(() => setTime(Date.now()), 30_000)
+    return () => {
+      disposed = true
+      controller.abort()
+      clearTimeout(timeout)
+      clearInterval(ticker)
+    }
+  }, [url, sample])
 
-  if (state.kind === 'loading') return <p className="text-sm text-night-400">Checking weather alerts…</p>
-  if (state.kind === 'none') return null
-  if (state.kind === 'error')
-    return <p className="text-sm text-night-400">Couldn't check National Weather Service alerts right now.</p>
-
-  const first = state.items[0]
+  if (status?.url !== url) return <p role="status" className="text-sm text-night-400">Checking weather alerts…</p>
+  if (status.alerts === null) return <p role="status" className="text-sm text-night-400">Couldn't check National Weather Service alerts right now.</p>
+  const alerts = status.alerts.filter((item) => sample || (item.expires != null && Date.parse(item.expires) > Math.max(time, status.checkedAt)))
+  alerts.sort((a, b) => (severityRank[a.severity ?? ''] ?? 4) - (severityRank[b.severity ?? ''] ?? 4))
+  if (!alerts.length) {
+    return <p className="text-sm text-night-400">
+      {status.alerts.length ? 'The retrieved winter alerts have expired.' : 'No active winter alerts in the latest available feed.'}
+    </p>
+  }
   return (
     <div className="rounded-2xl border-2 border-sky-500 bg-sky-950 p-4 text-sky-100" role="status">
       <p className="text-xs font-semibold uppercase tracking-wide text-sky-300">
-        {state.sample ? 'Sample alert (demo data)' : 'National Weather Service'}
+        {sample ? 'Sample alert (demo data)' : 'National Weather Service'}
       </p>
-      <p className="mt-1 text-xl font-bold">{first.event}</p>
-      {!inOutage && <p className="mt-1 text-lg">Storm expected. Charge backups, check cylinder levels, confirm your plan.</p>}
-      {first.headline && <p className="mt-2 text-sm text-sky-200">{first.headline}</p>}
+      {alerts.map((alert, index) => (
+        <div key={`${alert.event}-${alert.expires}-${index}`} className="mt-2">
+          <p className="text-xl font-bold">{alert.event}</p>
+          {alert.headline && <p className="text-sm text-sky-200">{alert.headline}</p>}
+          {!sample && alert.expires && (
+            <p className="text-xs text-sky-200">Expires {new Date(alert.expires).toLocaleString()} · checked {new Date(status.checkedAt).toLocaleTimeString()}</p>
+          )}
+        </div>
+      ))}
+      {!inOutage && <p className="mt-1 text-lg">Charge backups, check cylinder levels, and confirm your plan.</p>}
     </div>
   )
 }

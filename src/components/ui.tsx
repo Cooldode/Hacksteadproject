@@ -1,3 +1,4 @@
+import { handleTabKeys } from './tabKeys'
 // Small shared UI building blocks so every screen looks consistent.
 
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
@@ -101,13 +102,14 @@ export function Tabs<T extends string>({
   options: { value: T; label: string; dot?: boolean }[]
 }) {
   return (
-    <div className="flex gap-1 rounded-xl bg-night-900 p-1" role="tablist">
+    <div className="flex gap-1 rounded-xl bg-night-900 p-1" role="tablist" onKeyDown={handleTabKeys}>
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           role="tab"
           aria-selected={value === o.value}
+          tabIndex={value === o.value ? 0 : -1}
           onClick={() => onChange(o.value)}
           className={`relative min-h-10 flex-1 rounded-lg px-2 text-sm font-semibold ${
             value === o.value ? 'bg-night-700 text-porch-200' : 'text-night-400 hover:text-night-200'

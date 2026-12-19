@@ -66,8 +66,11 @@ export async function mergeRemote(db: PorchlightDB, table: SyncedTable, rows: Re
     for (const raw of rows) {
       const remote = toServer(raw as Row) as Row
       const local = (await t.get(remote.id)) as Row | undefined
-      if (!local || local.sync_status !== 'pending' || (remote.updated_at as number) >= (local.updated_at as number)) {
-        await t.put({ ...remote, sync_status: 'synced' })
+      const serverTime = typeof raw.synced_at === 'number' ? raw.synced_at : null
+      const olderServerRow = serverTime != null && typeof local?.synced_at === 'number' && serverTime < local.synced_at
+      if (olderServerRow || (serverTime == null && local && remote.updated_at < local.updated_at)) continue
+      if (!local || local.sync_status !== 'pending' || remote.updated_at >= local.updated_at) {
+        await t.put({ ...remote, ...(serverTime == null ? {} : { synced_at: serverTime }), sync_status: 'synced' })
         applied++
       }
     }
@@ -92,6 +95,11 @@ export function isNetworkError(e: unknown): boolean {
   return /failed to fetch|networkerror|network request failed|load failed|timeout|offline|fetch failed/i.test(errorMessage(e))
 }
 
+function isTransient(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code ?? ''
+  return /^(08|40|53|57P0|PGRST00)/.test(code) || /rate limit|too many|bad gateway|service unavailable|gateway timeout|temporarily/i.test(errorMessage(error))
+}
+
 export interface SyncOptions {
   db: PorchlightDB
   groupId: string
@@ -102,19 +110,31 @@ export interface SyncOptions {
 export function startSync({ db, groupId, heartbeatHouseholdId }: SyncOptions): () => void {
   const sb = supabase()
   let stopped = false
+  const abort = new AbortController()
   let flushing = false
   let again = false
   let debounce: ReturnType<typeof setTimeout> | null = null
   let channel: RealtimeChannel | null = null
 
-  const ok = () => setSyncStatus({ state: 'online', lastSyncAt: Date.now(), error: null })
-  const refreshPending = async () => setSyncStatus({ pending: await countPending(db) })
+  const ok = () => setSyncStatus({ state: 'online', lastSyncAt: Date.now() })
+  const refreshPending = async () => {
+    let pending = 0
+    let rejected = 0
+    for (const table of PUSH_ORDER) {
+      const rows = await db.table(table).where('group_id').equals(groupId).toArray()
+      for (const row of rows as Row[]) {
+        if (row.sync_status === 'pending') pending++
+        if (row.sync_status === 'rejected') rejected++
+      }
+    }
+    if (!stopped) setSyncStatus({ pending, rejected })
+  }
 
   /** Send one batch of rows for a table. Throws on any error. */
   async function send(table: SyncedTable, payload: Record<string, unknown>[]) {
     if (table === 'household_private') {
       for (const p of payload) {
-        const { error } = await sb.rpc('upsert_household_private', { p })
+        const { error } = await sb.rpc('upsert_household_private', { p }).abortSignal(abort.signal)
         if (error) throw error
       }
     } else if (table === 'members') {
@@ -125,20 +145,30 @@ export function startSync({ db, groupId, heartbeatHouseholdId }: SyncOptions): (
           .from('members')
           .update({ display_name, opted_in_wellness, skills, coarse_lat, coarse_lng, household_id, verified, updated_at })
           .eq('id', id as string)
+          .abortSignal(abort.signal)
+        if (error) throw error
+      }
+    } else if (table === 'posts') {
+      for (const row of payload) {
+        const request = row.status === 'open'
+          ? sb.from('posts').upsert(row, { onConflict: 'id' })
+          : sb.from('posts').update({ status: row.status, claimed_by: row.claimed_by, updated_at: row.updated_at }).eq('id', row.id as string)
+        const { error } = await request.abortSignal(abort.signal)
         if (error) throw error
       }
     } else if (table === 'events') {
       // Append-only: a retry of an event that already arrived is simply ignored.
-      const { error } = await sb.from('events').upsert(payload, { onConflict: 'id', ignoreDuplicates: true })
+      const { error } = await sb.from('events').upsert(payload, { onConflict: 'id', ignoreDuplicates: true }).abortSignal(abort.signal)
       if (error) throw error
     } else {
-      const { error } = await sb.from(table).upsert(payload, { onConflict: 'id' })
+      const { error } = await sb.from(table).upsert(payload, { onConflict: 'id' }).abortSignal(abort.signal)
       if (error) throw error
     }
   }
 
   async function markSynced(table: SyncedTable, rows: Row[], status: 'synced' | 'rejected') {
     // Only if the row wasn't edited again while we were uploading.
+    if (stopped) return
     await db.transaction('rw', db.table(table), async () => {
       for (const r of rows) {
         const cur = (await db.table(table).get(r.id)) as Row | undefined
@@ -149,13 +179,14 @@ export function startSync({ db, groupId, heartbeatHouseholdId }: SyncOptions): (
 
   async function push() {
     for (const table of PUSH_ORDER) {
-      const rows = (await db.table(table).where('sync_status').equals('pending').toArray()) as Row[]
+      if (stopped) return
+      const rows = (await db.table(table).where('group_id').equals(groupId).filter((row) => row.sync_status === 'pending').toArray()) as Row[]
       if (rows.length === 0) continue
       try {
         await send(table, rows.map(toServer))
         await markSynced(table, rows, 'synced')
       } catch (e) {
-        if (isNetworkError(e)) throw e
+        if (stopped || isNetworkError(e) || isTransient(e)) throw e
         // The server refused something (e.g. a permission rule). Retry one by one so a
         // single bad row can't block the whole outbox forever; refused rows are marked
         // 'rejected' and reported instead of retried.
@@ -164,7 +195,7 @@ export function startSync({ db, groupId, heartbeatHouseholdId }: SyncOptions): (
             await send(table, [toServer(r)])
             await markSynced(table, [r], 'synced')
           } catch (e2) {
-            if (isNetworkError(e2)) throw e2
+            if (stopped || isNetworkError(e2) || isTransient(e2)) throw e2
             await markSynced(table, [r], 'rejected')
             setSyncStatus({ error: `Server refused a change to ${table}: ${errorMessage(e2)}` })
           }
@@ -175,7 +206,7 @@ export function startSync({ db, groupId, heartbeatHouseholdId }: SyncOptions): (
   }
 
   async function heartbeat() {
-    if (!heartbeatHouseholdId) return
+    if (stopped || !heartbeatHouseholdId) return
     const t = Date.now()
     const row = {
       id: heartbeatHouseholdId,
@@ -186,24 +217,32 @@ export function startSync({ db, groupId, heartbeatHouseholdId }: SyncOptions): (
       created_at: t,
       updated_at: t,
     }
-    const { error } = await sb.from('device_heartbeats').upsert(row, { onConflict: 'id' })
+    const { error } = await sb.from('device_heartbeats').upsert(row, { onConflict: 'id' }).abortSignal(abort.signal)
     if (error) throw error
+    if (stopped) return
     await db.device_heartbeats.put({ ...row, sync_status: 'synced' })
     ok()
   }
 
   async function pull() {
     for (const table of PULL_TABLES) {
-      const key = `pulled:${table}`
-      const since = ((await db.meta.get(key))?.value as number | undefined) ?? 0
-      // Pull by the SERVER's synced_at, so a device with a wrong clock can't hide changes.
-      let q = sb.from(table).select('*').gte('synced_at', since).order('synced_at', { ascending: true }).limit(1000)
-      q = table === 'groups' ? q.eq('id', groupId) : q.eq('group_id', groupId)
-      const { data, error } = await q
-      if (error) throw error
-      if (data && data.length) {
-        await mergeRemote(db, table, data)
-        await db.meta.put({ key, value: (data[data.length - 1] as { synced_at: number }).synced_at })
+      const key = `pulled:${groupId}:${table}:v2`
+      let cursor = (await db.meta.get(key))?.value as { at: number; id: string } | undefined
+      while (!stopped) {
+        let q = sb.from(table).select('*').order('synced_at').order('id').limit(500).abortSignal(abort.signal)
+        q = table === 'groups' ? q.eq('id', groupId) : q.eq('group_id', groupId)
+        if (cursor) q = q.or(`synced_at.gt.${cursor.at},and(synced_at.eq.${cursor.at},id.gt.${cursor.id})`)
+        const { data, error } = await q
+        if (error) throw error
+        if (stopped || !data?.length) break
+        const last = data[data.length - 1] as { synced_at: number; id: string }
+        const next = { at: last.synced_at, id: last.id }
+        await db.transaction('rw', db.table(table), db.meta, async () => {
+          await mergeRemote(db, table, data)
+          await db.meta.put({ key, value: next })
+        })
+        cursor = next
+        if (data.length < 500) break
       }
     }
     ok()
@@ -220,12 +259,14 @@ export function startSync({ db, groupId, heartbeatHouseholdId }: SyncOptions): (
       await push()
       await heartbeat()
       await pull()
+      if (!stopped) setSyncStatus({ error: null })
     } catch (e) {
+      if (stopped) return
       if (isNetworkError(e)) setSyncStatus({ state: 'offline', error: null })
       else setSyncStatus({ error: errorMessage(e) })
     } finally {
       flushing = false
-      await refreshPending()
+      if (!stopped) await refreshPending().catch((error) => setSyncStatus({ error: errorMessage(error) }))
       if (again && !stopped) {
         again = false
         void flush()
@@ -234,7 +275,7 @@ export function startSync({ db, groupId, heartbeatHouseholdId }: SyncOptions): (
   }
 
   const soon = () => {
-    void refreshPending()
+    void refreshPending().catch((error) => setSyncStatus({ error: errorMessage(error) }))
     if (debounce) clearTimeout(debounce)
     debounce = setTimeout(() => void flush(), 300)
   }
@@ -256,7 +297,7 @@ export function startSync({ db, groupId, heartbeatHouseholdId }: SyncOptions): (
       { event: '*', schema: 'public', table, filter: table === 'groups' ? `id=eq.${groupId}` : `group_id=eq.${groupId}` },
       (payload) => {
         const row = payload.new as Record<string, unknown> | undefined
-        if (row && 'id' in row) void mergeRemote(db, table, [row]).then(ok)
+        if (!stopped && row && 'id' in row) void mergeRemote(db, table, [row]).then(() => !stopped && ok()).catch((error) => setSyncStatus({ error: errorMessage(error) }))
       },
     )
   }
@@ -264,11 +305,12 @@ export function startSync({ db, groupId, heartbeatHouseholdId }: SyncOptions): (
     if (status === 'SUBSCRIBED') void flush()
   })
 
-  setSyncStatus({ state: 'connecting' })
+  setSyncStatus({ state: 'connecting', pending: 0, rejected: 0, lastSyncAt: null, error: null })
   void flush()
 
   return () => {
     stopped = true
+    abort.abort()
     clearInterval(interval)
     if (debounce) clearTimeout(debounce)
     unsubscribeWrites()

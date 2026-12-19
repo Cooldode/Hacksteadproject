@@ -6,7 +6,7 @@ Every safety or medical statement in the UI should trace to one of these. "Check
 
 | Where in the app | Statement | Source | Checked |
 |---|---|---|---|
-| Board, generator offers (`GENERATOR_TIP`) | Run generators outside only, more than 20 feet from windows, doors, and vents; never in a home or garage even with doors open; use a battery-powered CO alarm | CDC, Carbon Monoxide Poisoning Basics: https://www.cdc.gov/carbon-monoxide/ | Dec 11, 2026 (search result text) |
+| Board, generator offers (`GENERATOR_TIP`) | Run generators outside only, more than 20 feet from windows, doors, and vents; never in a home or garage even with doors open; use a battery-powered CO alarm | CDC, Carbon Monoxide Poisoning Basics: https://www.cdc.gov/carbon-monoxide/ | Rechecked against the CDC page during the release audit |
 | Setup checklist, CO alarm | Battery-powered/backup CO detectors | Same CDC page | Dec 11, 2026 |
 | Cylinder helper | `minutes = (psi - 200) x factor / L/min`; factors D 0.16, E 0.28, G 2.41, M 1.56, H/K 3.14; 200 psi safe residual | EMS training references: ProTrainings "How long does an oxygen cylinder last?" (https://www.protrainings.uk/courses/first-responder-fros/annual-refresher/videos/how-long-does-an-oxygen-cylinder-last), Skyscape "Cylinder Flow Duration" calculator, Texas A&M EMS "Oxygen Duration" PDF (https://ems.tamu.edu/wp-content/uploads/2023/03/APP-00-Oxygen-Duration.pdf). **Note:** the TAMU sheet lists H/K as 3.15. **TODO for the team:** replace with a clinical or respiratory-therapy source (e.g. an RT textbook or AARC material) as the spec requires. | Dec 11, 2026 |
 | Setup checklist, Emergency SOS | iPhone and Android can call 911 from the side/power button | Apple: https://support.apple.com/102262 · Google: https://support.google.com/android/answer/9319337 | Apple link from spec v2, not re-checked. Google checked Dec 11, 2026 |
@@ -16,7 +16,7 @@ Every safety or medical statement in the UI should trace to one of these. "Check
 | Setup checklist, utility | Michigan Medical Certification Form protects against shutoffs; it does not promise faster restoration | Michigan PSC critical care sheet: https://www.michigan.gov/documents/mpsc/Critical_Care_2018_Final_628072_7.pdf · Consumers Energy Critical Care Program (shutoff protection): https://www.consumersenergy.com/residential/account-and-billing/billing-and-payment/payment-assistance-2 · Example of "no guaranteed priority restoration": https://www.psegliny.com/outages/stormprepandrestoration/criticalcareprogram | Dec 11, 2026 (PSEG link from spec) |
 | Setup checklist, outage plan | Talk to your medical provider about a power-outage plan for devices and refrigerated medicine | Ready.gov: https://www.ready.gov/power-outages | Dec 11, 2026 |
 | Setup checklist, charge backups | Charge phones, battery-powered devices, and backup power when a storm is coming | CDC: https://blogs.cdc.gov/publichealthmatters/2022/10/power-prep | Dec 11, 2026 |
-| Prep banner (demo) | SAMPLE winter storm alert | Written by the team in NWS API format. **Not a real alert.** Live mode uses https://api.weather.gov/alerts/active?point=LAT,LON (docs: https://www.weather.gov/documentation/services-web-api) | n/a |
+| Prep banner (demo) | SAMPLE winter storm alert | Claude-generated fixture based on the team’s specification, in NWS API format. **Not a real alert.** Live mode uses https://api.weather.gov/alerts/active?point=LAT,LON (docs: https://www.weather.gov/documentation/services-web-api) | n/a |
 | Prep banner text | "Storm expected. Charge backups, check cylinder levels, confirm your plan." | Product copy based on the Ready.gov and CDC pages above | n/a |
 | Flood guidance (`FloodSituation.tsx`) | Move to higher ground now; do not walk or drive through floodwater ("Turn Around, Don't Drown"); stay away from downed power lines and electrical wires; stay on the line with 911 | Ready.gov floods: https://www.ready.gov/floods · NWS Turn Around Don't Drown: https://www.weather.gov/safety/flood-turn-around-dont-drown · CDC floods safety: https://www.cdc.gov/floods/safety/ | Not re-checked (added Dec 18, 2026) |
 | Flood depth card | "Do not drive or walk through floodwater. This estimate may be wrong." and "Unable to estimate" when no usable reference object or confidence is low | Product safety copy (rough, advisory estimate only) | n/a |
@@ -38,5 +38,8 @@ From spec v2, Section 4 (verified by the team before Dec 11):
 
 ## Data and services
 
-- Map tiles: OpenStreetMap (attribution shown on the map). Tile usage policy: https://operations.osmfoundation.org/policies/tiles/. We cache only tiles the user has viewed, never bulk-download.
+- Map tiles: OpenStreetMap (attribution shown on the map). Tile usage policy: https://operations.osmfoundation.org/policies/tiles/. The map uses normal browser HTTP caching. Offline screens use the priority list.
 - All people, addresses, and phone numbers in the demo are fictional. Phone numbers use the 555-01xx range reserved for fiction.
+
+- Icons were generated for the reference prototype with Claude assistance. The stop-sign image used by the browser tests is synthetic and carries deliberately injected test metadata.
+- React Leaflet and its core library use Hippocratic License 2.1. The production build includes installed licenses and copyright notices at /third-party-notices.txt.

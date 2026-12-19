@@ -64,10 +64,10 @@ export function LeaveByCard({ leaveBy, now, large = false }: { leaveBy: LeaveByR
   if (leaveBy.leaveNow) {
     return (
       <div className="rounded-2xl border-2 border-red-500 bg-red-950 p-4 text-red-100" role="alert">
-        <p className={`${large ? 'text-3xl' : 'text-xl'} font-extrabold`}>Leave now or call for help</p>
+        <p className={`${large ? 'text-3xl' : 'text-xl'} font-extrabold`}>Sample departure time reached</p>
         <p className="mt-1">
           Backup {label} may run out around {formatClock(leaveBy.earliestRunout)}.
-          {leaveBy.nearest && ` Nearest place with power: ${leaveBy.nearest.place.name}, ${formatDistance(leaveBy.nearest.km)}.`}
+          {leaveBy.nearest && ` Sample place with power: ${leaveBy.nearest.place.name}, ${formatDistance(leaveBy.nearest.km)}.`}
         </p>
         <p className="mt-2 text-xs">Estimate. Follow your doctor's plan.</p>
       </div>
@@ -84,7 +84,7 @@ export function LeaveByCard({ leaveBy, now, large = false }: { leaveBy: LeaveByR
       </p>
       {leaveBy.nearest && (
         <p className="mt-2 text-sm text-night-200">
-          Nearest place with power: <span className="font-semibold">{leaveBy.nearest.place.name}</span>, {formatDistance(leaveBy.nearest.km)} away
+          Sample place with power: <span className="font-semibold">{leaveBy.nearest.place.name}</span>, {formatDistance(leaveBy.nearest.km)} away
           (straight line).
         </p>
       )}

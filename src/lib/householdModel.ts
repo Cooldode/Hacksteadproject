@@ -90,7 +90,7 @@ export function buildGroupModel(data: GroupData, now: number, config: Config, la
     const sources = sourcesByHousehold.get(h.id) ?? []
     const needs = needStatuses(sources, esc.outageStartedAt, now)
     const leaveBy =
-      esc.outageStartedAt == null
+      esc.outageStartedAt == null || !data.places.some((p) => p.type !== 'fire_station' && p.is_sample)
         ? null
         : computeLeaveBy({
             needs,

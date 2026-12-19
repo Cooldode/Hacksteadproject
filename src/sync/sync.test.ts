@@ -20,7 +20,12 @@ function query(name: string) {
   const filters: ((r: Rec) => boolean)[] = []
   const q = {
     select: () => q,
-    gte: (col: string, v: number) => (filters.push((r) => (r[col] as number) >= v), q),
+    or: (cursor: string) => {
+      const match = /synced_at\.gt\.(\d+),and\(synced_at\.eq\.\d+,id\.gt\.([^)]+)\)/.exec(cursor)!
+      filters.push((r) => Number(r.synced_at) > Number(match[1]) || (Number(r.synced_at) === Number(match[1]) && String(r.id) > match[2]))
+      return q
+    },
+    abortSignal: () => q,
     eq: (col: string, v: unknown) => (filters.push((r) => r[col] === v), q),
     order: () => q,
     limit: () => q,
@@ -37,7 +42,7 @@ function query(name: string) {
 const fake = {
   from: (name: string) => ({
     ...query(name),
-    upsert: async (rows: Rec | Rec[], opts?: { ignoreDuplicates?: boolean }) => {
+    upsert: (rows: Rec | Rec[], opts?: { ignoreDuplicates?: boolean }) => ({ abortSignal: async () => {
       if (offline) return { error: netErr }
       for (const r of Array.isArray(rows) ? rows : [rows]) {
         const store = tableStore(name)
@@ -45,21 +50,21 @@ const fake = {
         store.set(r.id as string, { ...r, synced_at: ++tick })
       }
       return { error: null }
-    },
+    } }),
     update: (patch: Rec) => ({
-      eq: async (_col: string, id: string) => {
+      eq: (_col: string, id: string) => ({ abortSignal: async () => {
         if (offline) return { error: netErr }
         const cur = tableStore(name).get(id)
         if (cur) tableStore(name).set(id, { ...cur, ...patch, synced_at: ++tick })
         return { error: null }
-      },
+      } }),
     }),
   }),
-  rpc: async (_fn: string, args: { p: Rec }) => {
+  rpc: (_fn: string, args: { p: Rec }) => ({ abortSignal: async () => {
     if (offline) return { error: netErr }
     tableStore('household_private').set(args.p.id as string, { ...args.p, synced_at: ++tick })
     return { error: null }
-  },
+  } }),
   channel: () => {
     const ch = { on: () => ch, subscribe: () => ch }
     return ch
@@ -142,4 +147,12 @@ describe('sync: offline outbox, then delivery to another phone', () => {
     expect((await a.posts.get('p1'))!.text).toBe('server newest')
     expect((await a.posts.get('p1'))!.sync_status).toBe('synced')
   })
+  it('does not replace a confirmed row with an older server version', async () => {
+    const { mergeRemote } = await import('./sync')
+    const row = { id: 'post', group_id: G, author_id: WALT, kind: 'need', status: 'resolved', updated_at: 20 }
+    await mergeRemote(a, 'posts', [{ ...row, synced_at: 50 }])
+    await mergeRemote(a, 'posts', [{ ...row, status: 'open', updated_at: 10, synced_at: 40 }])
+    expect((await a.posts.get('post'))?.status).toBe('resolved')
+  })
+
 })

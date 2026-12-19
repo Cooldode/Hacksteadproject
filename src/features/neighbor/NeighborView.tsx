@@ -2,18 +2,21 @@
 // only moment the exact address and access notes are revealed), and reporting
 // the result. Call 911 is always one tap away.
 
-import { useEffect, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Call911Bar, PhoneLink } from '../../components/Call911Button'
 import { useIsDemo } from '../../state/demoContext'
 import { Banner, Button, Card, EmptyState, SectionTitle, StateBadge, Tabs } from '../../components/ui'
-import { addEvent } from '../../db/repo'
+import { addEvent, updateRow } from '../../db/repo'
 import { DEMO_EMERGENCY_NOTE, EMERGENCY_CALL_TARGET, triggerEmergency } from '../../lib/emergency'
-import { formatDistance } from '../../lib/geo'
+import { coarsen, formatDistance } from '../../lib/geo'
 import type { HouseholdModel } from '../../lib/householdModel'
-import type { EventType, HouseholdPrivate } from '../../lib/types'
+import type { EventType, HouseholdPrivate, Member } from '../../lib/types'
 import { wellnessFor } from '../../lib/wellness'
 import type { ViewCtx } from '../../state/viewContext'
 import { Board } from '../board/Board'
+
+const LocationPicker = lazy(() => import('../../components/LocationPicker'))
 
 type Tab = 'checks' | 'board'
 
@@ -32,15 +35,58 @@ export function NeighborView({ ctx }: { ctx: ViewCtx }) {
         ]}
       />
       {tab === 'checks' ? <Checks ctx={ctx} view={view} /> : <Board ctx={ctx} />}
+      {ctx.mode === 'live' && <WellnessSettings ctx={ctx} />}
       <Call911Bar />
     </div>
   )
 }
 
+function WellnessSettings({ ctx }: { ctx: ViewCtx }) {
+  const [error, setError] = useState(false)
+  const [showMap, setShowMap] = useState(false)
+  const { db, me, data } = ctx
+  const update = async (patch: Partial<Member>) => {
+    try {
+      await updateRow<Member>(db, 'members', me.id, patch)
+      setError(false)
+    } catch {
+      setError(true)
+    }
+  }
+  return (
+    <Card>
+      <SectionTitle>Wellness check settings</SectionTitle>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={me.opted_in_wellness} onChange={(e) => void update({ opted_in_wellness: e.target.checked })} />
+        I can receive nearby wellness requests
+      </label>
+      <Button className="mt-2" onClick={() => setShowMap(!showMap)} aria-expanded={showMap}>Choose approximate location</Button>
+      {showMap && (
+        <Suspense fallback={<p>Loading map…</p>}>
+          <LocationPicker lat={me.coarse_lat ?? data.group.center_lat} lng={me.coarse_lng ?? data.group.center_lng}
+            onPick={(lat, lng) => { void update({ coarse_lat: coarsen(lat), coarse_lng: coarsen(lng) }); setShowMap(false) }} />
+        </Suspense>
+      )}
+      {error && <p role="alert">Couldn't save your settings on this device.</p>}
+    </Card>
+  )
+}
+
 function Checks({ ctx, view }: { ctx: ViewCtx; view: ReturnType<typeof wellnessFor> }) {
   const { db, me } = ctx
-  const accept = (m: HouseholdModel) =>
-    addEvent(db, { group_id: m.household.group_id, household_id: m.household.id, actor_member_id: me.id, type: 'neighbor_accept' })
+  const [acceptError, setAcceptError] = useState(false)
+  const [accepting, setAccepting] = useState(false)
+  const accept = async (m: HouseholdModel) => {
+    setAcceptError(false)
+    setAccepting(true)
+    try {
+      await addEvent(db, { group_id: m.household.group_id, household_id: m.household.id, actor_member_id: me.id, type: 'neighbor_accept' })
+    } catch {
+      setAcceptError(true)
+    } finally {
+      setAccepting(false)
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -60,6 +106,7 @@ function Checks({ ctx, view }: { ctx: ViewCtx; view: ReturnType<typeof wellnessF
       ))}
 
       <section>
+        {acceptError && <p role="alert">Couldn't save the acceptance. Please try again.</p>}
         <SectionTitle>Requests near you</SectionTitle>
         {view.open.length === 0 ? (
           <EmptyState>
@@ -83,7 +130,7 @@ function Checks({ ctx, view }: { ctx: ViewCtx; view: ReturnType<typeof wellnessF
                     <li key={r}>• {r}</li>
                   ))}
                 </ul>
-                <Button variant="primary" className="mt-3 w-full" onClick={() => accept(model)}>
+                <Button variant="primary" className="mt-3 w-full" disabled={accepting} onClick={() => void accept(model)}>
                   Accept wellness check
                 </Button>
                 <p className="mt-2 text-xs text-night-400">Only accept if you can go now and it's safe to travel.</p>
@@ -102,7 +149,16 @@ function ActiveCheck({ ctx, m }: { ctx: ViewCtx; m: HouseholdModel }) {
   const [note, setNote] = useState('')
   const [askNote, setAskNote] = useState(false)
   const h = m.household
+  const [reload, setReload] = useState(0)
+  const [reportError, setReportError] = useState(false)
+  const acceptance = useLiveQuery(async () => {
+    return (await ctx.db.events.where('household_id').equals(h.id).toArray())
+      .filter((event) => event.type === 'neighbor_accept' && event.actor_member_id === ctx.me.id)
+      .sort((a, b) => b.at - a.at)[0]
+  }, [ctx.db, h.id, ctx.me.id])
+  const addressReady = demo || acceptance?.sync_status === 'synced'
   useEffect(() => {
+    if (!addressReady) return
     let alive = true
     ctx.privateData
       .get(h.id)
@@ -111,19 +167,26 @@ function ActiveCheck({ ctx, m }: { ctx: ViewCtx; m: HouseholdModel }) {
     return () => {
       alive = false
     }
-  }, [ctx.privateData, h.id])
+  }, [addressReady, ctx.privateData, h.id, reload])
 
-  const report = (type: EventType, n = '') =>
-    addEvent(ctx.db, { group_id: h.group_id, household_id: h.id, actor_member_id: ctx.me.id, type, note: n })
+  const report = (type: EventType, n = '') => {
+    setReportError(false)
+    void addEvent(ctx.db, { group_id: h.group_id, household_id: h.id, actor_member_id: ctx.me.id, type, note: n })
+      .catch(() => setReportError(true))
+  }
   const emergencyBase = { group_id: h.group_id, household_id: h.id, actor_member_id: ctx.me.id }
 
   return (
     <Card className="border-violet-600">
       <SectionTitle>Your wellness check</SectionTitle>
       <p className="text-xl font-bold">{h.resident_name}</p>
-      {priv === null && <p className="text-sm text-night-400">Loading address…</p>}
-      {priv === 'denied' && <p className="text-sm text-amber-200">Couldn't load the address. Check your connection, or call the caregiver.</p>}
-      {priv && priv !== 'denied' && (
+      {!addressReady && <p role="status">Address available after the server confirms your acceptance.</p>}
+      {addressReady && priv === null && <p className="text-sm text-night-400">Loading address…</p>}
+      {addressReady && priv === 'denied' && <div className="text-sm text-amber-200">
+        <p>Address unavailable. Check your connection and assignment.</p>
+        <Button onClick={() => { setPriv(null); setReload(reload + 1) }}>Retry address</Button>
+      </div>}
+      {addressReady && priv && priv !== 'denied' && (
         <div className="mt-2 space-y-1">
           <p className="text-lg">{priv.address_label || 'Address not entered'}</p>
           <a
@@ -144,6 +207,7 @@ function ActiveCheck({ ctx, m }: { ctx: ViewCtx; m: HouseholdModel }) {
         ))}
       </ul>
 
+      {reportError && <p role="alert">Couldn't save the report on this device.</p>}
       <p className="mt-3 font-semibold">How is {h.resident_name.split(' ')[0]}?</p>
       {askNote ? (
         <div className="mt-2 space-y-2">
@@ -172,18 +236,18 @@ function ActiveCheck({ ctx, m }: { ctx: ViewCtx; m: HouseholdModel }) {
           {demo ? (
             <button
               type="button"
-              onClick={() => void triggerEmergency(ctx.db, emergencyBase, DEMO_EMERGENCY_NOTE)}
+              onClick={() => void triggerEmergency(ctx.db, emergencyBase, DEMO_EMERGENCY_NOTE).catch(() => setReportError(true))}
               className="flex min-h-11 items-center justify-center rounded-xl bg-red-600 px-4 font-bold text-white"
             >
-              Emergency: calling 911 (demo, won't dial)
+              Report emergency (demo)
             </button>
           ) : (
             <a
               href={EMERGENCY_CALL_TARGET}
-              onClick={() => void triggerEmergency(ctx.db, emergencyBase)}
+              onClick={() => void triggerEmergency(ctx.db, emergencyBase).catch(() => setReportError(true))}
               className="flex min-h-11 items-center justify-center rounded-xl bg-red-600 px-4 font-bold text-white"
             >
-              Emergency: calling 911
+              Report emergency and open dialer
             </a>
           )}
         </div>

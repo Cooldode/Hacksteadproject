@@ -52,3 +52,7 @@ Thumbs.db
 
 # Local AI-tool settings
 .claude/settings.local.json
+
+# Local evaluation data
+/src/flood/eval/labels.csv
+/src/flood/eval/photos/

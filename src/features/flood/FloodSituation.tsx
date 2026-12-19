@@ -70,6 +70,8 @@ export function FloodSituation({ ctx }: { ctx: ViewCtx }) {
   const [open, setOpen] = useState(false)
   const [demoNote, setDemoNote] = useState(false)
   const loggedRef = useRef(false)
+  const fileRequest = useRef(0)
+  const [alertFeedback, setAlertFeedback] = useState<string | null>(null)
 
   const [photoDeclined, setPhotoDeclined] = useState(false)
   const [photo, setPhoto] = useState<SanitizedPhoto | null>(null)
@@ -89,6 +91,8 @@ export function FloodSituation({ ctx }: { ctx: ViewCtx }) {
   const pickInputRef = useRef<HTMLInputElement>(null)
 
   // The sanitized photo lives only in memory. Revoke its object URL when replaced or closed.
+  useEffect(() => () => { fileRequest.current++ }, [])
+
   useEffect(() => {
     if (!photo) return
     return () => URL.revokeObjectURL(photo.previewUrl)
@@ -103,11 +107,17 @@ export function FloodSituation({ ctx }: { ctx: ViewCtx }) {
     if (!loggedRef.current) {
       loggedRef.current = true
       // Fire and forget: the alert is local-first and must never block the dial link.
-      void triggerEmergency(ctx.db, base, floodAlertNote(demo)).catch(() => {})
+      void triggerEmergency(ctx.db, base, floodAlertNote(demo))
+        .then(() => setAlertFeedback(demo ? 'Simulated emergency report saved.' : 'Emergency report saved on this device. Sync is required for others to see it.'))
+        .catch(() => {
+          loggedRef.current = false
+          setAlertFeedback('Could not save the emergency report. You can still use the phone dialer.')
+        })
     }
   }
 
   const resetPhoto = () => {
+    fileRequest.current++
     setPhoto(null)
     setDraft(EMPTY_DRAFT)
     setSaved([])
@@ -126,6 +136,7 @@ export function FloodSituation({ ctx }: { ctx: ViewCtx }) {
     setPhotoDeclined(false)
     setDemoNote(false)
     setOpen(false)
+    setAlertFeedback(null)
     loggedRef.current = false
   }
 
@@ -133,6 +144,7 @@ export function FloodSituation({ ctx }: { ctx: ViewCtx }) {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
+    const request = ++fileRequest.current
     setPhotoBusy(true)
     setPhotoError(null)
     try {
@@ -151,6 +163,10 @@ export function FloodSituation({ ctx }: { ctx: ViewCtx }) {
           candidates = []
         }
       }
+      if (request !== fileRequest.current) {
+        URL.revokeObjectURL(clean.previewUrl)
+        return
+      }
       setPhoto(clean)
       setSaved([])
       setEstimate(null)
@@ -167,9 +183,9 @@ export function FloodSituation({ ctx }: { ctx: ViewCtx }) {
         setDraft(EMPTY_DRAFT)
       }
     } catch {
-      setPhotoError('Could not use that photo. Try another, or skip this step. The call and alert are not affected.')
+      if (request === fileRequest.current) setPhotoError('Could not use that photo. Try another, or skip this step. The call and alert are not affected.')
     } finally {
-      setPhotoBusy(false)
+      if (request === fileRequest.current) setPhotoBusy(false)
     }
   }
 
@@ -205,6 +221,17 @@ export function FloodSituation({ ctx }: { ctx: ViewCtx }) {
       setDraft((d) => ({ ...d, box: b }))
       setEstimate(null)
     }
+  }
+
+  const adjustBox = (axis: 'x' | 'y' | 'width' | 'height', amount: number) => {
+    setDraft((current) => {
+      if (!current.box) return current
+      const box = { ...current.box }
+      const limits = { x: 1 - box.width, y: 1 - box.height, width: 1 - box.x, height: 1 - box.y }
+      box[axis] = Math.max(axis === 'width' || axis === 'height' ? 0.04 : 0, Math.min(limits[axis], box[axis] + amount))
+      return { ...current, box }
+    })
+    setEstimate(null)
   }
 
   const currentObs = draftObservation(draft)
@@ -251,16 +278,18 @@ export function FloodSituation({ ctx }: { ctx: ViewCtx }) {
       ) : (
         <a href={EMERGENCY_CALL_TARGET} onClick={onFlood} className={floodButtonCls}>
           <span className="text-2xl font-extrabold">Flood</span>
+          <span>Opens 911 in your phone dialer</span>
         </a>
       )}
       {demo && demoNote && open && (
         <p role="status" className="rounded-lg bg-night-800 p-2 text-center text-sm text-night-200">
-          Demo: this would open your phone's dialer with 911 and alert your contacts. It never dials automatically. (Disabled in the demo so nobody calls 911 by accident.)
+          Demo: this would open your phone's dialer with 911 and alert your contacts. This demo records a simulated report.
         </p>
       )}
 
       {open && (
         <div className="space-y-3">
+          {alertFeedback && <p role="status">{alertFeedback}</p>}
           <Banner tone="danger">
             <h2 className="text-2xl font-extrabold">Flood: what to do now</h2>
             <ul className="mt-2 list-disc space-y-2 pl-5 text-xl font-semibold">
@@ -371,6 +400,21 @@ export function FloodSituation({ ctx }: { ctx: ViewCtx }) {
                 Use a box in the center
               </Button>
 
+              {draft.box && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer">Adjust box with buttons</summary>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <Button onClick={() => adjustBox('x', -0.03)}>Move left</Button>
+                    <Button onClick={() => adjustBox('x', 0.03)}>Move right</Button>
+                    <Button onClick={() => adjustBox('y', -0.03)}>Move up</Button>
+                    <Button onClick={() => adjustBox('y', 0.03)}>Move down</Button>
+                    <Button onClick={() => adjustBox('width', -0.03)}>Narrower</Button>
+                    <Button onClick={() => adjustBox('width', 0.03)}>Wider</Button>
+                    <Button onClick={() => adjustBox('height', -0.03)}>Shorter</Button>
+                    <Button onClick={() => adjustBox('height', 0.03)}>Taller</Button>
+                  </div>
+                </details>
+              )}
               <p className="mt-4 font-semibold">1. Reference object</p>
               <div className="mt-1 grid grid-cols-2 gap-2">
                 {REFERENCE_OBJECT_TYPES.map((t) => (
@@ -472,7 +516,7 @@ export function FloodSituation({ ctx }: { ctx: ViewCtx }) {
                 <p className="mt-3 text-2xl font-extrabold text-amber-200">{UNABLE_TO_ESTIMATE}</p>
               )}
               <p className="mt-1 text-lg">
-                Confidence: <span className="font-bold capitalize">{estimate.confidence}</span>
+                Reference quality: <span className="font-bold capitalize">{estimate.confidence}</span>
               </p>
               <p className="text-lg">
                 Reference object: <span className="font-bold">{referenceObjectLabel(estimate)}</span>
@@ -492,16 +536,15 @@ export function FloodSituation({ ctx }: { ctx: ViewCtx }) {
 
               <div className="mt-3 grid gap-2">
                 <Button variant="primary" size="xl" className="w-full" disabled={sending || sent} onClick={() => void sendToContacts()}>
-                  {sent ? 'Sent to my contacts' : sending ? 'Sending…' : 'Send to my contacts'}
+                  {sent ? 'Estimate saved' : sending ? 'Saving…' : 'Add estimate to report'}
                 </Button>
                 {sent && (
                   <p role="status" className="text-center text-sm text-emerald-300">
-                    Your estimate was added to the alert your contacts see in Porchlight. It is not a text message. Call 911 is still
-                    the fastest way to get help.
+                    {demo ? 'Simulated estimate saved.' : 'Estimate saved on this device. It appears in Porchlight after sync.'}
                   </p>
                 )}
                 <Button className="w-full" onClick={resetPhoto}>
-                  Try another photo
+                  Choose another photo
                 </Button>
                 <Button variant="ghost" onClick={closeAll}>
                   Close
@@ -512,7 +555,7 @@ export function FloodSituation({ ctx }: { ctx: ViewCtx }) {
 
           {photoDeclined && (
             <p className="text-sm text-night-400">
-              Photo step skipped. You can still call 911 and your contacts were alerted in Porchlight.
+              Photo step skipped. You can still use the phone dialer.
             </p>
           )}
         </div>

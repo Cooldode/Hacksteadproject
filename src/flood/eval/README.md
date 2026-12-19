@@ -25,9 +25,7 @@ photos exist.
    tire, a stop sign face, a standing adult, or a street curb. The object must
    stand upright and the waterline must cross it so part is above water and part
    is below.
-4. **Measure the true depth** at that object with a ruler, yardstick, or marked
-   stick, from the road/ground surface up to the water surface. Record it in cm.
-   Write it down at the time; do not guess from memory later.
+4. **Measure the true depth in a controlled model**, such as a marked container on dry ground. Record it in cm. Leave field imagery unlabeled unless a reliable measurement already exists.
 5. **Mark the photo** (optional helper columns) with fractions of the image from
    0 to 1:
    - `box_x`, `box_y`, `box_width`, `box_height`: a box around the **whole**

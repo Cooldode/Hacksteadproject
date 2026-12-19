@@ -89,11 +89,11 @@ function draftHours(d: SourceDraft): number | null {
   if (d.kind === 'cylinder' && d.flowMode === 'continuous') {
     const psi = Number(d.cylinder_psi)
     const flow = Number(d.flow_lpm)
-    if (!(flow > 0) || !Number.isFinite(psi) || psi < 0) return null
+    if (!d.cylinder_psi.trim() || !Number.isFinite(flow) || flow <= 0 || !Number.isFinite(psi) || psi < 0) return null
     return cylinderHours(d.cylinder_size, psi, flow)
   }
   const h = Number(d.runtime_hours)
-  return Number.isFinite(h) && h >= 0 ? h : null
+  return d.runtime_hours.trim() && Number.isFinite(h) && h >= 0 ? h : null
 }
 
 export function SetupForm({
@@ -119,6 +119,8 @@ export function SetupForm({
   const [interval, setCheckInterval] = useState<string>(household ? String(household.check_in_interval_min ?? 'off') : '120')
   const [buffer, setBuffer] = useState(String(household?.safety_buffer_min ?? ctx.config.safetyBufferMin))
   const [loc, setLoc] = useState<{ lat: number; lng: number }>(household ? { lat: household.coarse_lat, lng: household.coarse_lng } : center)
+  const householdId = household?.id
+  const [privateReady, setPrivateReady] = useState(!householdId)
   const [priv, setPriv] = useState<HouseholdPrivate | null>(null)
   const [address, setAddress] = useState('')
   const [access, setAccess] = useState('')
@@ -144,20 +146,24 @@ export function SetupForm({
   const [saved, setSaved] = useState(false)
 
   useEffect(() => {
-    if (!household) return
+    if (!householdId) return
     let alive = true
-    ctx.privateData.get(household.id).then((p) => {
-      if (!alive || !p) return
+    ctx.privateData.get(householdId).then((p) => {
+      if (!alive) return
+      setPrivateReady(true)
+      if (!p) return
       setPriv(p)
       setLoc({ lat: p.exact_lat, lng: p.exact_lng })
       setAddress(p.address_label)
       setAccess(p.access_notes)
       setLandline(p.landline)
+    }).catch(() => {
+      if (alive) setError('Could not load private details. Reopen Setup when connected.')
     })
     return () => {
       alive = false
     }
-  }, [ctx.privateData, household])
+  }, [ctx.privateData, householdId])
 
   const totals = useMemo(() => {
     const t = new Map<Need, number>()
@@ -209,70 +215,76 @@ export function SetupForm({
     setError(null)
     if (!name.trim()) return setError("Enter the resident's name.")
     for (const s of sources) if (draftHours(s) == null) return setError(`Check the runtime for "${s.label}".`)
+    const bufferMinutes = Number(buffer)
+    if (!buffer.trim() || !Number.isInteger(bufferMinutes) || bufferMinutes < 0 || bufferMinutes > 1440) {
+      return setError('Enter a safety buffer from 0 to 1440 whole minutes.')
+    }
     setSaving(true)
     try {
-      const intervalMin = interval === 'off' ? null : Number(interval)
-      const core = {
-        resident_name: name.trim(),
-        lives_alone: alone,
-        coarse_lat: coarsen(loc.lat),
-        coarse_lng: coarsen(loc.lng),
-        check_in_interval_min: intervalMin,
-        safety_buffer_min: Math.max(0, Number(buffer) || 0),
-        ...(me.role === 'caregiver' ? { resident_member_id: residentMember || null } : {}),
-      }
-      let hid = household?.id
-      if (household) {
-        await updateRow<Household>(db, 'households', household.id, core)
-      } else {
-        const created = await insertRow<Household>(db, 'households', {
-          ...core,
-          group_id: data.group.id,
-          resident_member_id: me.role === 'resident' ? me.id : residentMember || null,
-          caregiver_member_id: me.role === 'caregiver' ? me.id : null,
-          checklist_done: [],
-        })
-        hid = created.id
-        if (me.role === 'resident') await updateRow<Member>(db, 'members', me.id, { household_id: created.id })
-      }
-      const privCore = { exact_lat: loc.lat, exact_lng: loc.lng, address_label: address.trim(), access_notes: access.trim(), landline: landline.trim() }
-      if (priv) await updateRow<HouseholdPrivate>(db, 'household_private', priv.id, privCore)
-      else
-        await insertRow<HouseholdPrivate>(db, 'household_private', { id: hid!, group_id: data.group.id, household_id: hid!, ...privCore })
-
-      // Sources: order_in_need = position among sources with the same need.
-      const keep = new Set(sources.map((s) => s.id))
-      for (const old of data.sources.filter((s) => s.household_id === hid && !keep.has(s.id))) await softDelete(db, 'backup_sources', old.id)
-      const counters = new Map<Need, number>()
-      for (const s of sources) {
-        const order = (counters.get(s.need) ?? 0) + 1
-        counters.set(s.need, order)
-        const continuous = s.kind === 'cylinder' && s.flowMode === 'continuous'
-        const row = {
-          device_type: s.device_type,
-          need: s.need,
-          life_critical: s.life_critical,
-          label: s.label.trim() || DEVICES[s.device_type].name,
-          kind: s.kind,
-          order_in_need: order,
-          runtime_hours: draftHours(s)!,
-          cylinder_size: s.kind === 'cylinder' ? s.cylinder_size : null,
-          cylinder_psi: continuous ? Number(s.cylinder_psi) : null,
-          flow_lpm: continuous ? Number(s.flow_lpm) : null,
+      await db.transaction('rw', db.households, db.members, db.household_private, db.backup_sources, db.contacts, async () => {
+        const intervalMin = interval === 'off' ? null : Number(interval)
+        const core = {
+          resident_name: name.trim(),
+          lives_alone: alone,
+          coarse_lat: coarsen(loc.lat),
+          coarse_lng: coarsen(loc.lng),
+          check_in_interval_min: intervalMin,
+          safety_buffer_min: bufferMinutes,
+          ...(me.role === 'caregiver' ? { resident_member_id: residentMember || null } : {}),
         }
-        if (s.isNew) await insertRow<BackupSource>(db, 'backup_sources', { id: s.id, group_id: data.group.id, household_id: hid!, ...row })
-        else await updateRow<BackupSource>(db, 'backup_sources', s.id, row)
-      }
+        let hid = household?.id
+        if (household) {
+          await updateRow<Household>(db, 'households', household.id, core)
+        } else {
+          const created = await insertRow<Household>(db, 'households', {
+            ...core,
+            group_id: data.group.id,
+            resident_member_id: me.role === 'resident' ? me.id : residentMember || null,
+            caregiver_member_id: me.role === 'caregiver' ? me.id : null,
+            checklist_done: [],
+          })
+          hid = created.id
+          if (me.role === 'resident') await updateRow<Member>(db, 'members', me.id, { household_id: created.id })
+        }
+        const privCore = { exact_lat: loc.lat, exact_lng: loc.lng, address_label: address.trim(), access_notes: access.trim(), landline: landline.trim() }
+        if (priv) await updateRow<HouseholdPrivate>(db, 'household_private', priv.id, privCore)
+        else
+          await insertRow<HouseholdPrivate>(db, 'household_private', { id: hid!, group_id: data.group.id, household_id: hid!, ...privCore })
 
-      const keepC = new Set(contacts.map((c) => c.id))
-      for (const old of data.contacts.filter((c) => c.household_id === hid && !keepC.has(c.id))) await softDelete(db, 'contacts', old.id)
-      let order = 0
-      for (const c of contacts) {
-        if (!c.name.trim()) continue
-        const row = { name: c.name.trim(), relation: c.relation.trim(), phone: c.phone.trim(), role: c.role, priority_order: ++order }
-        if (c.isNew) await insertRow<Contact>(db, 'contacts', { id: c.id, group_id: data.group.id, household_id: hid!, ...row })
-        else await updateRow<Contact>(db, 'contacts', c.id, row)
-      }
+        // Sources: order_in_need = position among sources with the same need.
+        const keep = new Set(sources.map((s) => s.id))
+        for (const old of data.sources.filter((s) => s.household_id === hid && !keep.has(s.id))) await softDelete(db, 'backup_sources', old.id)
+        const counters = new Map<Need, number>()
+        for (const s of sources) {
+          const order = (counters.get(s.need) ?? 0) + 1
+          counters.set(s.need, order)
+          const continuous = s.kind === 'cylinder' && s.flowMode === 'continuous'
+          const row = {
+            device_type: s.device_type,
+            need: s.need,
+            life_critical: s.life_critical,
+            label: s.label.trim() || DEVICES[s.device_type].name,
+            kind: s.kind,
+            order_in_need: order,
+            runtime_hours: draftHours(s)!,
+            cylinder_size: s.kind === 'cylinder' ? s.cylinder_size : null,
+            cylinder_psi: continuous ? Number(s.cylinder_psi) : null,
+            flow_lpm: continuous ? Number(s.flow_lpm) : null,
+          }
+          if (s.isNew) await insertRow<BackupSource>(db, 'backup_sources', { id: s.id, group_id: data.group.id, household_id: hid!, ...row })
+          else await updateRow<BackupSource>(db, 'backup_sources', s.id, row)
+        }
+
+        const keepC = new Set(contacts.map((c) => c.id))
+        for (const old of data.contacts.filter((c) => c.household_id === hid && !keepC.has(c.id))) await softDelete(db, 'contacts', old.id)
+        let order = 0
+        for (const c of contacts) {
+          if (!c.name.trim()) continue
+          const row = { name: c.name.trim(), relation: c.relation.trim(), phone: c.phone.trim(), role: c.role, priority_order: ++order }
+          if (c.isNew) await insertRow<Contact>(db, 'contacts', { id: c.id, group_id: data.group.id, household_id: hid!, ...row })
+          else await updateRow<Contact>(db, 'contacts', c.id, row)
+        }
+      })
       setSaved(true)
       onDone()
     } catch (e) {
@@ -539,7 +551,7 @@ export function SetupForm({
       {error && <p className="rounded-xl bg-red-950 p-3 text-red-100">{error}</p>}
       {saved && !error && <p className="text-sm text-emerald-300">Saved.</p>}
       <div className="flex gap-2">
-        <Button variant="primary" className="flex-1" disabled={saving} onClick={save}>
+        <Button variant="primary" className="flex-1" disabled={saving || !privateReady} onClick={save}>
           {saving ? 'Saving…' : 'Save'}
         </Button>
         {onCancel && <Button onClick={onCancel}>Cancel</Button>}

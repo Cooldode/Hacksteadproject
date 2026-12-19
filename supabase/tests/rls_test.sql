@@ -90,9 +90,9 @@ select set_config('request.jwt.claim.sub', :'E', false); set role authenticated;
 select assert_eq((select count(*) from households), 2, 'group member sees the public household rows');
 select assert_eq((select count(*) from get_household_private(:'H')), 0, 'unverified neighbor gets no address');
 do $$ begin
-  begin update households set caregiver_member_id = 'bbbbbbbb-0000-4000-8000-00000000000e', updated_at = 9000; raise exception 'FAIL: hijacked caregiver';
+  begin update households set caregiver_member_id = 'bbbbbbbb-0000-4000-8000-00000000000e', updated_at = 9000; if found then raise exception 'FAIL: hijacked caregiver'; end if;
   exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
-  begin update households set resident_member_id = 'bbbbbbbb-0000-4000-8000-00000000000e', updated_at = 9000; raise exception 'FAIL: hijacked resident';
+  begin update households set resident_member_id = 'bbbbbbbb-0000-4000-8000-00000000000e', updated_at = 9000; if found then raise exception 'FAIL: hijacked resident'; end if;
   exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
   begin update members set verified = true, updated_at = 9000 where id = 'bbbbbbbb-0000-4000-8000-00000000000e'; raise exception 'FAIL: self-verified';
   exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
@@ -114,11 +114,14 @@ reset role;
 
 -- Jordan: no address before an outage + accepted check.
 select set_config('request.jwt.claim.sub', :'J', false); set role authenticated;
+update members set opted_in_wellness = true, updated_at = now_ms() where id = :'mJ';
 select assert_eq((select count(*) from get_household_private(:'H')), 0, 'verified neighbor gets nothing without an accepted check');
 reset role;
 select set_config('request.jwt.claim.sub', :'M', false); set role authenticated;
 insert into events (id, group_id, household_id, actor_member_id, type, at, created_at, updated_at)
   values (gen_random_uuid(), :'G', :'H', :'mM', 'outage_start', now_ms() - 3600000, 1, 1);
+insert into events (id, group_id, household_id, actor_member_id, type, at, created_at, updated_at)
+  values (gen_random_uuid(), :'G', :'H', :'mM', 'need_help', now_ms() - 60000, 1, 1);
 reset role;
 select set_config('request.jwt.claim.sub', :'J', false); set role authenticated;
 select assert_eq((select count(*) from get_household_private(:'H')), 0, 'outage alone is not enough');
@@ -134,11 +137,10 @@ select assert_eq((select count(*) from events where type = 'neighbor_accept'), 1
 select assert_eq((select count(*) from reveal_log), 0, 'neighbors cannot read the reveal log');
 reset role;
 
--- Eve accepts too, but she isn't verified.
+-- An unverified neighbor cannot accept or read private records.
 select set_config('request.jwt.claim.sub', :'E', false); set role authenticated;
-insert into events (id, group_id, household_id, actor_member_id, type, at, created_at, updated_at)
-  values (gen_random_uuid(), :'G', :'H', :'mE', 'neighbor_accept', now_ms(), 1, 1);
-select assert_eq((select count(*) from get_household_private(:'H')), 0, 'unverified neighbor still gets nothing after accepting');
+select assert_eq((select count(*) from get_household_private(:'H')), 0, 'unverified neighbor cannot read the address');
+select assert_eq((select count(*) from contacts), 0, 'unverified neighbor cannot read household contacts');
 reset role;
 
 -- Denise sees the reveal log; anon sees nothing at all.

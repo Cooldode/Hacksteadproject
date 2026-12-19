@@ -3,7 +3,7 @@
 // connectivity: countdown, leave-by, and the Call 911 link are computed on the device.
 
 import { useState } from 'react'
-import { Call911Button } from '../../components/Call911Button'
+import { Call911Bar } from '../../components/Call911Button'
 import { FloodSituation } from '../flood/FloodSituation'
 import { LeaveByCard, NeedCard } from '../../components/Countdown'
 import { PrepBanner } from '../../components/PrepBanner'
@@ -22,6 +22,7 @@ export function ResidentView({ ctx }: { ctx: ViewCtx }) {
   const m = me.household_id ? group.byId.get(me.household_id) : undefined
   const [confirmHelp, setConfirmHelp] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [saveError, setSaveError] = useState(false)
 
   if (!m) {
     return <EmptyState>Your household isn't set up yet. Ask your caregiver to set it up in Porchlight.</EmptyState>
@@ -37,13 +38,16 @@ export function ResidentView({ ctx }: { ctx: ViewCtx }) {
     m.esc.state !== 'EMERGENCY_911'
       ? null
       : m.esc.emergencyBy === me.id
-        ? `You reported an emergency. ${caregiverName} can see it in Porchlight. If you haven't reached 911, call now.`
-        : `${(m.esc.emergencyBy && names[m.esc.emergencyBy]) || 'Someone'} is calling 911 for you.`
+        ? 'You reported an emergency. If you need emergency help, use your phone to call 911.'
+        : `${(m.esc.emergencyBy && names[m.esc.emergencyBy]) || 'Someone'} reported an emergency. If you need emergency help, use your phone to call 911.`
 
   const act = async (type: 'check_in_ok' | 'need_help' | 'outage_start') => {
     setBusy(true)
+    setSaveError(false)
     try {
       await addEvent(db, { group_id: h.group_id, household_id: h.id, actor_member_id: me.id, type })
+    } catch {
+      setSaveError(true)
     } finally {
       setBusy(false)
       setConfirmHelp(false)
@@ -55,11 +59,12 @@ export function ResidentView({ ctx }: { ctx: ViewCtx }) {
   const other = m.needs.filter((n) => !n.lifeCritical)
 
   if (!inOutage) {
-    const place = nearestPlace(h.coarse_lat, h.coarse_lng, data.places)
+    const place = ctx.mode === 'demo' ? nearestPlace(h.coarse_lat, h.coarse_lng, data.places) : null
     return (
       <div className="space-y-4">
         <h1 className="text-3xl font-extrabold text-night-200">Hi, {firstName}.</h1>
         <p className="text-2xl text-night-200">The power is on.</p>
+        {saveError && <Banner tone="danger">Couldn't save this update on this device. Try again.</Banner>}
         {emergencyText && (
           <Banner tone="danger">
             <p className="text-2xl font-bold">{emergencyText}</p>
@@ -71,13 +76,13 @@ export function ResidentView({ ctx }: { ctx: ViewCtx }) {
         ))}
         {place && (
           <p className="text-lg text-night-200">
-            Nearest place with power: <span className="font-semibold">{place.place.name}</span>, {formatDistance(place.km)} away.
+            Sample place with power: <span className="font-semibold">{place.place.name}</span>, {formatDistance(place.km)} away.
           </p>
         )}
         <Button variant="primary" size="xl" className="w-full" disabled={busy} onClick={() => act('outage_start')}>
           My power is out
         </Button>
-        <Call911Button />
+        <Call911Bar />
         {/* Same key in both layouts so the Flood panel stays open when the power state changes. */}
         <FloodSituation key="flood" ctx={ctx} />
       </div>
@@ -90,16 +95,17 @@ export function ResidentView({ ctx }: { ctx: ViewCtx }) {
   if (emergencyText) message = { tone: 'danger', text: emergencyText }
   else if (state === 'NEIGHBOR_EN_ROUTE') message = { tone: 'info', text: `${acceptedBy} is on the way to check on you.` }
   else if (state === 'NEIGHBORS_NOTIFIED' && m.esc.helpRequestedBy)
-    message = { tone: 'info', text: `Help is being arranged. ${caregiverName} and nearby neighbors have been asked to check on you.` }
+    message = { tone: 'info', text: `Help requested in Porchlight. A response is still pending.` }
   else if (state === 'CHECK_IN_MISSED' || state === 'UNREACHABLE' || state === 'NEIGHBORS_NOTIFIED' || state === 'UNREACHABLE_AREA_OUTAGE')
-    message = { tone: 'warn', text: `Please tap "I'm OK". ${caregiverName} was told you missed a check-in.` }
-  else if (state === 'CAREGIVER_HANDLING') message = { tone: 'warn', text: `${caregiverName} knows you missed a check-in. Tap "I'm OK" if you're alright.` }
-  else if (state === 'NEEDS_SUPPLIES') message = { tone: 'info', text: 'Your neighbors know you need supplies.' }
-  else if (recentlyOk) message = { tone: 'ok', text: `Thank you, ${firstName}. ${caregiverName} can see you're OK.` }
+    message = { tone: 'warn', text: `Please tap "I'm OK". Your check-in is overdue in Porchlight.` }
+  else if (state === 'CAREGIVER_HANDLING') message = { tone: 'warn', text: `${caregiverName} acknowledged the missed check-in. Tap "I'm OK" if you're alright.` }
+  else if (state === 'NEEDS_SUPPLIES') message = { tone: 'info', text: 'A neighbor reported that you need supplies.' }
+  else if (recentlyOk) message = { tone: 'ok', text: `Thank you, ${firstName}. ${ctx.mode === 'demo' ? 'This check-in appears in the demo.' : 'Check-in saved on this device. It appears on other devices after sync.'}` }
 
   return (
     <div className="space-y-4">
       <h1 className="text-3xl font-extrabold text-night-200">The power is out.</h1>
+      {saveError && <Banner tone="danger">Couldn't save this update on this device. Try again.</Banner>}
       {message && (
         <Banner tone={message.tone}>
           <p className="text-2xl font-bold">{message.text}</p>
@@ -139,13 +145,14 @@ export function ResidentView({ ctx }: { ctx: ViewCtx }) {
           </Button>
         </div>
       )}
-      <Call911Button />
+      <Call911Bar />
       <FloodSituation key="flood" ctx={ctx} />
 
       {critical.map((n) => (
         <NeedCard key={n.need} need={n} inOutage large />
       ))}
       {m.leaveBy && <LeaveByCard leaveBy={m.leaveBy} now={now} large />}
+      {ctx.mode === 'live' && critical.length > 0 && <p className="text-sm text-night-300">No confirmed destination. Follow your power-outage plan.</p>}
       {other.map((n) => (
         <NeedCard key={n.need} need={n} inOutage />
       ))}
