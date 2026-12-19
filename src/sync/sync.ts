@@ -55,6 +55,31 @@ export function toServer(row: Row): Record<string, unknown> {
 }
 
 /**
+ * Fields every row of a table must have. A realtime message builds its record
+ * from whatever fields the server sent, and live testing showed that a record
+ * can occasionally arrive incomplete (a member without a name, a household
+ * without a resident). Writing it would crash the screens that read it, so an
+ * update is layered onto the row we already have, and an incomplete new row is
+ * skipped: the next pull (by synced_at) brings the full row.
+ */
+export const REQUIRED_FIELDS: Record<SyncedTable, string[]> = {
+  groups: ['id', 'name', 'join_code'],
+  members: ['id', 'group_id', 'display_name', 'role'],
+  households: ['id', 'group_id', 'resident_name', 'coarse_lat', 'coarse_lng'],
+  household_private: ['id', 'household_id'],
+  backup_sources: ['id', 'group_id', 'household_id', 'need', 'kind'],
+  contacts: ['id', 'group_id', 'household_id'],
+  places: ['id', 'group_id', 'name', 'type', 'lat', 'lng'],
+  posts: ['id', 'group_id', 'kind', 'status'],
+  events: ['id', 'group_id', 'household_id', 'type', 'at'],
+  device_heartbeats: ['id', 'group_id', 'household_id'],
+}
+
+export function isCompleteRow(table: SyncedTable, row: Record<string, unknown>): boolean {
+  return (REQUIRED_FIELDS[table] ?? ['id']).every((f) => row[f] !== undefined)
+}
+
+/**
  * Merge rows from the server. Last-write-wins on updated_at, except that a
  * local row still waiting to upload is kept if it is newer.
  */
@@ -70,7 +95,9 @@ export async function mergeRemote(db: PorchlightDB, table: SyncedTable, rows: Re
       const olderServerRow = serverTime != null && typeof local?.synced_at === 'number' && serverTime < local.synced_at
       if (olderServerRow || (serverTime == null && local && remote.updated_at < local.updated_at)) continue
       if (!local || local.sync_status !== 'pending' || remote.updated_at >= local.updated_at) {
-        await t.put({ ...remote, ...(serverTime == null ? {} : { synced_at: serverTime }), sync_status: 'synced' })
+        const merged = local ? { ...local, ...remote } : remote
+        if (!isCompleteRow(table, merged)) continue
+        await t.put({ ...merged, ...(serverTime == null ? {} : { synced_at: serverTime }), sync_status: 'synced' })
         applied++
       }
     }
@@ -105,9 +132,26 @@ export interface SyncOptions {
   groupId: string
   /** Resident's household: this device reports "last seen" for it. */
   heartbeatHouseholdId: string | null
+  /** This device's member. Its own profile is uploaded field by field; other members' rows only carry the captain's verification. */
+  memberId?: string | null
 }
 
-export function startSync({ db, groupId, heartbeatHouseholdId }: SyncOptions): () => void {
+/**
+ * What to upload for a changed member row. A member edits their own profile;
+ * the captain only changes someone else's "verified". Uploading the whole row
+ * from either phone let one person's change silently undo the other's.
+ */
+export function memberUpload(row: Record<string, unknown>, myMemberId: string | null | undefined):
+  | { kind: 'profile'; fields: Record<string, unknown> }
+  | { kind: 'verify'; memberId: string; verified: boolean } {
+  if (row.id === myMemberId) {
+    const { display_name, opted_in_wellness, skills, coarse_lat, coarse_lng, household_id, updated_at } = row
+    return { kind: 'profile', fields: { display_name, opted_in_wellness, skills, coarse_lat, coarse_lng, household_id, updated_at } }
+  }
+  return { kind: 'verify', memberId: row.id as string, verified: Boolean(row.verified) }
+}
+
+export function startSync({ db, groupId, heartbeatHouseholdId, memberId = null }: SyncOptions): () => void {
   const sb = supabase()
   let stopped = false
   const abort = new AbortController()
@@ -138,14 +182,14 @@ export function startSync({ db, groupId, heartbeatHouseholdId }: SyncOptions): (
         if (error) throw error
       }
     } else if (table === 'members') {
-      // Members are created by join_group; afterwards we only update editable fields.
+      // Members are created by join_group. Afterwards a phone sends only its own
+      // profile fields, and the captain's verification goes through the server.
       for (const p of payload) {
-        const { id, display_name, opted_in_wellness, skills, coarse_lat, coarse_lng, household_id, verified, updated_at } = p
-        const { error } = await sb
-          .from('members')
-          .update({ display_name, opted_in_wellness, skills, coarse_lat, coarse_lng, household_id, verified, updated_at })
-          .eq('id', id as string)
-          .abortSignal(abort.signal)
+        const upload = memberUpload(p, memberId)
+        const { error } =
+          upload.kind === 'profile'
+            ? await sb.from('members').update(upload.fields).eq('id', p.id as string).abortSignal(abort.signal)
+            : await sb.rpc('set_member_verified', { p_member_id: upload.memberId, p_verified: upload.verified }).abortSignal(abort.signal)
         if (error) throw error
       }
     } else if (table === 'posts') {

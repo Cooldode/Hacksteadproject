@@ -7,6 +7,7 @@ import { newId } from '../db/repo'
 import { getDb } from '../db/schema'
 import type { Group, Member, Role } from '../lib/types'
 import { ensureSignedIn, supabase } from '../sync/client'
+import { clearJoinCodeFromLocation, extractJoinCode, joinCodeFromLocation, normalizeJoinCode } from './joinCode'
 import { saveSession, type LiveSession } from './session'
 
 const input = 'w-full rounded-lg border border-night-600 bg-night-950 px-3 py-2 text-base'
@@ -31,8 +32,10 @@ async function storeLocally(group: Group, member: Member) {
 export function JoinScreen({ onJoined }: { onJoined: (s: LiveSession) => void }) {
   const [mode, setMode] = useState<'join' | 'create'>('join')
   const [name, setName] = useState('')
-  const [code, setCode] = useState('')
+  // An invite link (?join=CODE) fills the code in, so nobody has to type it.
+  const [code, setCode] = useState(() => joinCodeFromLocation() ?? '')
   const [role, setRole] = useState<Exclude<Role, 'captain'>>('neighbor')
+  const [optIn, setOptIn] = useState(false)
   const [groupName, setGroupName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -41,6 +44,8 @@ export function JoinScreen({ onJoined }: { onJoined: (s: LiveSession) => void })
     setError(null)
     if (!name.trim()) return setError('Enter a fictional display name.')
     if (mode === 'join' && !code.trim()) return setError('Enter the join code.')
+    if (mode === 'join' && normalizeJoinCode(extractJoinCode(code)).length < 12)
+      return setError('That code looks incomplete. Codes have 12 letters and numbers, like K7QF-M2XA-9TPC.')
     setBusy(true)
     try {
       await ensureSignedIn()
@@ -53,7 +58,7 @@ export function JoinScreen({ onJoined }: { onJoined: (s: LiveSession) => void })
           const { data, error: e } = await supabase().rpc('create_group', {
             p_group_id: newId(),
             p_name: groupName.trim() || `${name.trim()}'s neighborhood`,
-            p_join_code: newId(),
+            p_join_code: '', // the server picks the code
             p_center_lat: center.lat,
             p_center_lng: center.lng,
             p_member_id: memberId,
@@ -67,24 +72,27 @@ export function JoinScreen({ onJoined }: { onJoined: (s: LiveSession) => void })
           await storeLocally(res.group, res.member)
           const s = { groupId: res.group.id, memberId: res.member.id }
           saveSession(s)
+          clearJoinCodeFromLocation()
           onJoined(s)
           return
         }
       } else {
         if (!code.trim()) throw new Error('Enter the join code.')
         const { data, error: e } = await supabase().rpc('join_group', {
-          p_join_code: code.trim(),
+          p_join_code: extractJoinCode(code),
           p_member_id: memberId,
           p_display_name: name.trim(),
           p_role: role,
           p_coarse_lat: pos?.lat ?? null,
           p_coarse_lng: pos?.lng ?? null,
+          p_opted_in: role === 'neighbor' && optIn,
         })
         if (e) throw e
         const res = data as { group: Group; member: Member }
         await storeLocally(res.group, res.member)
         const s = { groupId: res.group.id, memberId: res.member.id }
         saveSession(s)
+        clearJoinCodeFromLocation()
         onJoined(s)
       }
     } catch (e) {
@@ -126,8 +134,17 @@ export function JoinScreen({ onJoined }: { onJoined: (s: LiveSession) => void })
           <>
             <label className="mt-3 block text-sm font-semibold">
               Join code
-              <input className={`${input} font-mono uppercase`} value={code} onChange={(e) => setCode(e.target.value)} placeholder="Paste your join code" />
+              <input
+                className={`${input} font-mono uppercase`}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="K7QF-M2XA-9TPC or paste the invite link"
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
+              />
             </label>
+            <p className="mt-1 text-xs text-night-400">Opening an invite link fills this in for you.</p>
             <fieldset className="mt-3">
               <legend className="text-sm font-semibold">I am a…</legend>
               {(
@@ -142,6 +159,15 @@ export function JoinScreen({ onJoined }: { onJoined: (s: LiveSession) => void })
                 </label>
               ))}
             </fieldset>
+            {role === 'neighbor' && (
+              <label className="mt-3 flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} />
+                <span>
+                  I can receive nearby wellness requests. You only get them after the block captain verifies you, and you can turn this off
+                  any time.
+                </span>
+              </label>
+            )}
           </>
         ) : (
           <label className="mt-3 block text-sm font-semibold">

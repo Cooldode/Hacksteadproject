@@ -61,14 +61,17 @@ export function NeedCard({ need, inOutage, large = false }: { need: NeedStatus; 
 
 export function LeaveByCard({ leaveBy, now, large = false }: { leaveBy: LeaveByResult; now: number; large?: boolean }) {
   const label = NEED_LABELS[leaveBy.limitingNeed].toLowerCase()
+  const place = leaveBy.nearest
+  // Demo places are fictional and say so. Live places were added by the block captain.
+  const placeLine = place
+    ? `${place.place.is_sample ? 'Sample place with power' : 'Nearest place with power'}: ${place.place.name}, ${formatDistance(place.km)} away (straight line).`
+    : `No place with power is set in Porchlight yet, so this assumes about ${Math.round(leaveBy.travelMin)} minutes of travel. Follow your outage plan.`
   if (leaveBy.leaveNow) {
     return (
       <div className="rounded-2xl border-2 border-red-500 bg-red-950 p-4 text-red-100" role="alert">
-        <p className={`${large ? 'text-3xl' : 'text-xl'} font-extrabold`}>Sample departure time reached</p>
-        <p className="mt-1">
-          Backup {label} may run out around {formatClock(leaveBy.earliestRunout)}.
-          {leaveBy.nearest && ` Sample place with power: ${leaveBy.nearest.place.name}, ${formatDistance(leaveBy.nearest.km)}.`}
-        </p>
+        <p className={`${large ? 'text-3xl' : 'text-xl'} font-extrabold`}>Time to leave (estimate)</p>
+        <p className="mt-1">Backup {label} may run out around {formatClock(leaveBy.earliestRunout)}.</p>
+        <p className="mt-1 text-sm">{placeLine}</p>
         <p className="mt-2 text-xs">Estimate. Follow your doctor's plan.</p>
       </div>
     )
@@ -82,12 +85,7 @@ export function LeaveByCard({ leaveBy, now, large = false }: { leaveBy: LeaveByR
         {Math.round((leaveBy.earliestRunout - leaveBy.leaveBy) / 60000 - leaveBy.travelMin)}-minute safety buffer and about{' '}
         {Math.round(leaveBy.travelMin)} minutes of travel.
       </p>
-      {leaveBy.nearest && (
-        <p className="mt-2 text-sm text-night-200">
-          Sample place with power: <span className="font-semibold">{leaveBy.nearest.place.name}</span>, {formatDistance(leaveBy.nearest.km)} away
-          (straight line).
-        </p>
-      )}
+      <p className="mt-2 text-sm text-night-200">{placeLine}</p>
       <p className="mt-2 text-xs text-night-400">Estimate. Follow your doctor's plan.</p>
     </div>
   )

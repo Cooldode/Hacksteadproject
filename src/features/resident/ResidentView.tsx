@@ -59,7 +59,8 @@ export function ResidentView({ ctx }: { ctx: ViewCtx }) {
   const other = m.needs.filter((n) => !n.lifeCritical)
 
   if (!inOutage) {
-    const place = ctx.mode === 'demo' ? nearestPlace(h.coarse_lat, h.coarse_lng, data.places) : null
+    // Demo: fictional sample places. Live: only places the block captain added (LiveApp filters).
+    const place = nearestPlace(h.coarse_lat, h.coarse_lng, data.places)
     return (
       <div className="space-y-4">
         <h1 className="text-3xl font-extrabold text-night-200">Hi, {firstName}.</h1>
@@ -76,7 +77,7 @@ export function ResidentView({ ctx }: { ctx: ViewCtx }) {
         ))}
         {place && (
           <p className="text-lg text-night-200">
-            Sample place with power: <span className="font-semibold">{place.place.name}</span>, {formatDistance(place.km)} away.
+            {place.place.is_sample ? 'Sample place with power' : 'Nearest place with power'}: <span className="font-semibold">{place.place.name}</span>, {formatDistance(place.km)} away.
           </p>
         )}
         <Button variant="primary" size="xl" className="w-full" disabled={busy} onClick={() => act('outage_start')}>
@@ -152,7 +153,6 @@ export function ResidentView({ ctx }: { ctx: ViewCtx }) {
         <NeedCard key={n.need} need={n} inOutage large />
       ))}
       {m.leaveBy && <LeaveByCard leaveBy={m.leaveBy} now={now} large />}
-      {ctx.mode === 'live' && critical.length > 0 && <p className="text-sm text-night-300">No confirmed destination. Follow your power-outage plan.</p>}
       {other.map((n) => (
         <NeedCard key={n.need} need={n} inOutage />
       ))}

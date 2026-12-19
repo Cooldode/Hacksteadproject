@@ -20,24 +20,28 @@
 select set_config('request.jwt.claim.sub', :'D', false); set role authenticated;
 select create_group(:'G', 'Test group', 'snow-1234', 45.02751, -84.67488, :'mD', 'Denise');
 select assert_eq((select count(*) from groups), 1, 'captain sees her group');
+-- The server picks the join code (the client's 'snow-1234' is ignored): 12 readable characters.
+select join_code as jc from groups where id = :'G' \gset
+select set_config('test.jc', :'jc', false);
+select assert_eq((select count(*) from groups where join_code ~ '^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$'), 1, 'server picks a readable join code');
 select assert_eq((select count(*) from groups where center_lat = 45.028), 1, 'group center is rounded on the server');
 reset role;
 
 -- Everyone else joins with the code.
 select set_config('request.jwt.claim.sub', :'M', false); set role authenticated;
-select join_group('SNOW-1234', :'mM', 'Maria', 'caregiver'); reset role;
+select join_group(:'jc', :'mM', 'Maria', 'caregiver'); reset role;
 select set_config('request.jwt.claim.sub', :'W', false); set role authenticated;
-select join_group('snow-1234', :'mW', 'Walt', 'resident'); reset role;
+select join_group(lower(:'jc'), :'mW', 'Walt', 'resident'); reset role;
 select set_config('request.jwt.claim.sub', :'J', false); set role authenticated;
-select join_group('SNOW-1234', :'mJ', 'Jordan', 'neighbor', 45.0281234, -84.6759876); reset role;
+select join_group(' ' || replace(:'jc', '-', ' ') || ' ', :'mJ', 'Jordan', 'neighbor', 45.0281234, -84.6759876); reset role;
 select set_config('request.jwt.claim.sub', :'E', false); set role authenticated;
-select join_group('SNOW-1234', :'mE', 'Eve', 'neighbor'); reset role;
+select join_group(replace(:'jc', '-', ''), :'mE', 'Eve', 'neighbor'); reset role;
 select assert_eq((select count(*) from members where id = :'mJ' and coarse_lat = 45.028 and coarse_lng = -84.676), 1, 'member location is rounded on the server');
 
 -- Nobody can join as captain.
 select set_config('request.jwt.claim.sub', :'O', false); set role authenticated;
 do $$ begin
-  begin perform join_group('SNOW-1234', gen_random_uuid(), 'Sneaky', 'captain'); raise exception 'FAIL: joined as captain';
+  begin perform join_group(current_setting('test.jc'), gen_random_uuid(), 'Sneaky', 'captain'); raise exception 'FAIL: joined as captain';
   exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
 end $$;
 -- An outsider sees nothing.
@@ -166,3 +170,78 @@ update backup_sources set deleted = true, updated_at = 2 where id = 'dddddddd-00
 select assert_eq((select count(*) from backup_sources where deleted), 1, 'device marked deleted');
 reset role;
 \echo 'Soft-delete test passed'
+
+-- Live fixes (migration 20261219010000).
+-- Join codes: a short or wrong code is refused; an expired code is refused; renewing replaces the code.
+select set_config('request.jwt.claim.sub', :'O', false); set role authenticated;
+do $$ begin
+  begin perform join_group('ABCD', gen_random_uuid(), 'Guess', 'neighbor'); raise exception 'FAIL: joined with a short code';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin perform join_group('ABCD-EFGH-JKMN', gen_random_uuid(), 'Guess', 'neighbor'); raise exception 'FAIL: joined with a wrong code';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+reset role;
+update groups set join_code_expires_at = now_ms() - 1 where id = :'G';
+select set_config('request.jwt.claim.sub', :'O', false); set role authenticated;
+do $$ begin
+  begin perform join_group(current_setting('test.jc'), gen_random_uuid(), 'Late', 'neighbor'); raise exception 'FAIL: joined with an expired code';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub', :'D', false); set role authenticated;
+select renew_group_invitation(:'G') as jc2 \gset
+select assert_eq((select count(*) from groups where join_code = :'jc2' and join_code <> :'jc' and join_code_expires_at > now_ms()), 1, 'captain renews the code');
+reset role;
+select set_config('request.jwt.claim.sub', :'M', false); set role authenticated;
+do $$ begin
+  begin perform renew_group_invitation('aaaaaaaa-0000-4000-8000-000000000001'); raise exception 'FAIL: caregiver renewed the code';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+reset role;
+
+-- A neighbor can opt in while joining; other roles can't be opted in.
+\set uN '00000000-0000-4000-8000-0000000000a1'
+\set mN 'bbbbbbbb-0000-4000-8000-0000000000a1'
+\set uR '00000000-0000-4000-8000-0000000000a2'
+\set mR 'bbbbbbbb-0000-4000-8000-0000000000a2'
+select set_config('request.jwt.claim.sub', :'uN', false); set role authenticated;
+select join_group(:'jc2', :'mN', 'Nia', 'neighbor', 45.028, -84.675, true); reset role;
+select set_config('request.jwt.claim.sub', :'uR', false); set role authenticated;
+select join_group(:'jc2', :'mR', 'Rae', 'resident', null, null, true); reset role;
+select assert_eq((select count(*) from members where id = :'mN' and opted_in_wellness and not verified and updated_at = 0), 1, 'neighbor opted in at join');
+select assert_eq((select count(*) from members where id = :'mR' and not opted_in_wellness), 1, 'a resident is never opted in to wellness checks');
+
+-- Verification goes through set_member_verified and doesn't touch the member's own fields.
+select set_config('request.jwt.claim.sub', :'uN', false); set role authenticated;
+do $$ begin
+  begin perform set_member_verified('bbbbbbbb-0000-4000-8000-0000000000a1', true); raise exception 'FAIL: neighbor verified herself';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub', :'D', false); set role authenticated;
+select set_member_verified(:'mN', true);
+reset role;
+select assert_eq((select count(*) from members where id = :'mN' and verified and opted_in_wellness and updated_at = 0), 1, 'captain verified Nia; her opt-in and timestamp are untouched');
+-- Nia's own later edit (only her fields, as the app now sends) keeps the verification.
+select set_config('request.jwt.claim.sub', :'uN', false); set role authenticated;
+update members set opted_in_wellness = false, updated_at = 5 where id = :'mN';
+update members set opted_in_wellness = true, updated_at = 6 where id = :'mN';
+reset role;
+select assert_eq((select count(*) from members where id = :'mN' and verified and opted_in_wellness and updated_at = 6), 1, 'her edits keep the verification');
+
+-- Places: the captain adds and removes real places; others can't add any.
+select set_config('request.jwt.claim.sub', :'D', false); set role authenticated;
+insert into places (id, group_id, name, type, lat, lng, created_at, updated_at)
+  values ('eeeeeeee-0000-4000-8000-000000000001', :'G', 'Library', 'warming_center', 45.03, -84.67, 1, 1);
+update places set deleted = true, updated_at = 2 where id = 'eeeeeeee-0000-4000-8000-000000000001';
+reset role;
+select assert_eq((select count(*) from places where deleted), 1, 'captain removed a place (soft delete)');
+select set_config('request.jwt.claim.sub', :'M', false); set role authenticated;
+do $$ begin
+  begin insert into places (id, group_id, name, type, lat, lng, created_at, updated_at)
+    values (gen_random_uuid(), 'aaaaaaaa-0000-4000-8000-000000000001', 'Fake', 'has_power', 45, -84, 1, 1);
+    raise exception 'FAIL: caregiver added a place';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+reset role;
+\echo 'Live-fix tests passed'

@@ -156,3 +156,37 @@ describe('sync: offline outbox, then delivery to another phone', () => {
   })
 
 })
+
+describe('member uploads (Dec 18 fix)', () => {
+  it("sends only a member's own profile fields, never 'verified'", async () => {
+    const { memberUpload } = await import('./sync')
+    const row = { id: 'me', display_name: 'Jordan', opted_in_wellness: true, skills: [], coarse_lat: 45, coarse_lng: -84, household_id: null, verified: false, role: 'neighbor', updated_at: 5 }
+    const up = memberUpload(row, 'me')
+    expect(up.kind).toBe('profile')
+    if (up.kind === 'profile') {
+      expect(up.fields).not.toHaveProperty('verified')
+      expect(up.fields).not.toHaveProperty('role')
+      expect(up.fields.opted_in_wellness).toBe(true)
+    }
+  })
+  it("sends only the captain's verification for someone else's row", async () => {
+    const { memberUpload } = await import('./sync')
+    expect(memberUpload({ id: 'jordan', verified: true, opted_in_wellness: false }, 'denise')).toEqual({ kind: 'verify', memberId: 'jordan', verified: true })
+  })
+})
+
+describe('incomplete realtime records (Dec 18 fix)', () => {
+  it('skips an incomplete new row and layers an incomplete update onto the existing row', async () => {
+    const { mergeRemote } = await import('./sync')
+    const { PorchlightDB } = await import('../db/schema')
+    const db = new PorchlightDB(`partial-${Math.random()}`)
+    // A member record that arrived without its name: not written.
+    await mergeRemote(db, 'members', [{ id: 'm1', group_id: 'g', role: 'neighbor', updated_at: 1, synced_at: 10 }])
+    expect(await db.members.get('m1')).toBeUndefined()
+    // The full row (as the next pull returns it) is written.
+    await mergeRemote(db, 'members', [{ id: 'm1', group_id: 'g', role: 'neighbor', display_name: 'Jordan', verified: false, opted_in_wellness: false, updated_at: 1, synced_at: 10 }])
+    // A later incomplete update keeps the fields it didn't carry.
+    await mergeRemote(db, 'members', [{ id: 'm1', verified: true, updated_at: 1, synced_at: 11 }])
+    expect(await db.members.get('m1')).toMatchObject({ display_name: 'Jordan', role: 'neighbor', verified: true })
+  })
+})

@@ -44,6 +44,8 @@ export interface Group extends BaseRow {
   join_code: string
   center_lat: number
   center_lng: number
+  /** Live mode: when the join code stops working (server time, ms). */
+  join_code_expires_at?: number
 }
 
 export interface Household extends BaseRow {
@@ -143,6 +145,8 @@ export interface Place extends BaseRow {
   hours: string
   notes: string
   is_sample: boolean
+  /** Removed by the captain; kept so the removal syncs. */
+  deleted?: boolean
 }
 
 /**

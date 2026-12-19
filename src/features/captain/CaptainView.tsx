@@ -4,13 +4,16 @@
 import { lazy, Suspense, useState } from 'react'
 import { Call911Button } from '../../components/Call911Button'
 import { Banner, Button, Card, EmptyState, SectionTitle, StateBadge, Tabs } from '../../components/ui'
-import { addEvent, setMemberVerified } from '../../db/repo'
+import { addEvent, insertRow, setMemberVerified, updateRow } from '../../db/repo'
+import type { Place } from '../../lib/types'
+import { formatDistance, haversineKm } from '../../lib/geo'
 import { needsAttention, powerIsOut } from '../../lib/escalation'
 import type { ViewCtx } from '../../state/viewContext'
 import { useBrowserOnline } from '../../state/hooks'
 import { Board } from '../board/Board'
 
 const MapView = lazy(() => import('../../components/MapView'))
+const LocationPicker = lazy(() => import('../../components/LocationPicker'))
 
 type Tab = 'dashboard' | 'board' | 'neighbors'
 
@@ -80,7 +83,9 @@ function Dashboard({ ctx }: { ctx: ViewCtx }) {
           <MapView center={{ lat: data.group.center_lat, lng: data.group.center_lng }} households={group.households} places={data.places} onSelect={setSelected} />
         </Suspense>
       ) : (
-        <p className="rounded-xl bg-night-800 p-3 text-sm text-night-400">{online ? 'Map hidden.' : 'Offline: map unavailable, showing the list.'}</p>
+        <p className="rounded-xl bg-night-800 p-3 text-sm text-night-400">
+          {online ? 'Map hidden.' : "Offline: the map needs a connection (OpenStreetMap's free map tiles can't be used offline). The list below works offline."}
+        </p>
       )}
       {online && (
         <Button size="sm" variant="ghost" onClick={() => setShowMap((s) => !s)}>
@@ -112,6 +117,8 @@ function Dashboard({ ctx }: { ctx: ViewCtx }) {
           </ol>
         )}
       </section>
+
+      <PlacesCard ctx={ctx} />
 
       <div className="grid gap-2">
         {anyOutage ? (
@@ -163,5 +170,114 @@ function Neighbors({ ctx }: { ctx: ViewCtx }) {
         </Card>
       ))}
     </div>
+  )
+}
+
+/**
+ * Places with power (warming centers, buildings on a generator). Leave-by times
+ * use the nearest one. Demo places are fictional samples; in live mode the
+ * captain adds real ones they have confirmed.
+ */
+function PlacesCard({ ctx }: { ctx: ViewCtx }) {
+  const { db, data } = ctx
+  const online = useBrowserOnline()
+  const center = { lat: data.group.center_lat, lng: data.group.center_lng }
+  const [adding, setAdding] = useState(false)
+  const [name, setName] = useState('')
+  const [type, setType] = useState<'warming_center' | 'has_power'>('warming_center')
+  const [hours, setHours] = useState('')
+  const [pos, setPos] = useState(center)
+  const [error, setError] = useState<string | null>(null)
+  const places = data.places.filter((p) => p.type !== 'fire_station')
+
+  const reset = () => {
+    setAdding(false)
+    setName('')
+    setHours('')
+    setType('warming_center')
+    setPos(center)
+    setError(null)
+  }
+  const save = async () => {
+    if (!name.trim()) return setError('Enter the place name.')
+    try {
+      await insertRow<Place>(db, 'places', {
+        group_id: data.group.id,
+        name: name.trim(),
+        type,
+        lat: pos.lat,
+        lng: pos.lng,
+        hours: hours.trim(),
+        notes: '',
+        is_sample: false,
+      })
+      reset()
+    } catch {
+      setError("Couldn't save the place on this device. Try again.")
+    }
+  }
+
+  return (
+    <Card>
+      <SectionTitle>Places with power</SectionTitle>
+      <p className="text-sm text-night-400">Leave-by times use the nearest place here. Add only places you have confirmed.</p>
+      {places.length === 0 ? (
+        <p className="mt-2 text-sm text-night-300">None yet. Without one, leave-by times assume about 15 minutes of travel.</p>
+      ) : (
+        <ul className="mt-2 space-y-2">
+          {places.map((p) => (
+            <li key={p.id} className="flex items-start justify-between gap-2 rounded-lg bg-night-950 p-2 text-sm">
+              <span>
+                <span className="font-semibold">{p.name}</span>
+                {p.is_sample && <span className="text-night-400"> (sample)</span>}
+                <span className="block text-night-400">
+                  {p.type === 'warming_center' ? 'Warming center' : 'Has power'}
+                  {p.hours ? ` · ${p.hours}` : ''} · {formatDistance(haversineKm(center.lat, center.lng, p.lat, p.lng))} from the neighborhood center
+                </span>
+              </span>
+              {!p.is_sample && (
+                <Button size="sm" variant="ghost" onClick={() => void updateRow<Place>(db, 'places', p.id, { deleted: true })} aria-label={`Remove ${p.name}`}>
+                  Remove
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding ? (
+        <div className="mt-3 space-y-2">
+          <label className="block text-sm font-semibold">
+            Name
+            <input className="w-full rounded-lg border border-night-600 bg-night-950 px-3 py-2 text-base" value={name} onChange={(e) => setName(e.target.value)} placeholder="Public library" />
+          </label>
+          <label className="block text-sm font-semibold">
+            Type
+            <select className="w-full rounded-lg border border-night-600 bg-night-950 px-3 py-2 text-base" value={type} onChange={(e) => setType(e.target.value as 'warming_center' | 'has_power')}>
+              <option value="warming_center">Warming center</option>
+              <option value="has_power">Has power (generator, other building)</option>
+            </select>
+          </label>
+          <label className="block text-sm font-semibold">
+            Hours (optional)
+            <input className="w-full rounded-lg border border-night-600 bg-night-950 px-3 py-2 text-base" value={hours} onChange={(e) => setHours(e.target.value)} placeholder="Open 24 hours during outages" />
+          </label>
+          {online ? (
+            <Suspense fallback={<div className="h-56 rounded-xl bg-night-800" />}>
+              <p className="text-sm text-night-400">Tap the map where the place is.</p>
+              <LocationPicker lat={pos.lat} lng={pos.lng} onPick={(lat, lng) => setPos({ lat, lng })} />
+            </Suspense>
+          ) : (
+            <p className="text-sm text-night-400">Offline: the place will be saved at the neighborhood center. To set the exact spot, remove it and add it again when you're back online.</p>
+          )}
+          {error && <p role="alert" className="text-sm text-red-200">{error}</p>}
+          <div className="flex gap-2">
+            <Button variant="primary" onClick={() => void save()}>Save place</Button>
+            <Button variant="ghost" onClick={reset}>Cancel</Button>
+          </div>
+        </div>
+      ) : (
+        <Button className="mt-3" size="sm" onClick={() => setAdding(true)}>Add a place with power</Button>
+      )}
+    </Card>
   )
 }

@@ -89,8 +89,10 @@ export function buildGroupModel(data: GroupData, now: number, config: Config, la
     const esc = deriveEscalation({ household: h, events, lastSeenAt, groupStats: stats, now, config, names })
     const sources = sourcesByHousehold.get(h.id) ?? []
     const needs = needStatuses(sources, esc.outageStartedAt, now)
+    // Leave-by works with or without a known place: with none, it assumes a fixed
+    // travel time and says so. Which places count (sample or real) is the caller's choice.
     const leaveBy =
-      esc.outageStartedAt == null || !data.places.some((p) => p.type !== 'fire_station' && p.is_sample)
+      esc.outageStartedAt == null
         ? null
         : computeLeaveBy({
             needs,
@@ -154,7 +156,7 @@ export function comparePriority(a: HouseholdModel, b: HouseholdModel): number {
   const aSince = a.esc.lastConfirmedAt ?? a.esc.outageStartedAt ?? Infinity
   const bSince = b.esc.lastConfirmedAt ?? b.esc.outageStartedAt ?? Infinity
   if (aSince !== bSince) return aSince - bSince
-  return a.household.resident_name.localeCompare(b.household.resident_name)
+  return (a.household.resident_name ?? '').localeCompare(b.household.resident_name ?? '') || a.household.id.localeCompare(b.household.id)
 }
 
 export function priorityReasons(m: HouseholdModel): string[] {

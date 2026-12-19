@@ -11,18 +11,19 @@ interface Phone {
   page: Page
 }
 
-async function phone(browser: Browser, opts: { clockStart?: number } = {}): Promise<Phone> {
+async function phone(browser: Browser, opts: { clockStart?: number; path?: string; permissions?: string[] } = {}): Promise<Phone> {
   const ctx = await browser.newContext({
     viewport: { width: 412, height: 915 },
     isMobile: true,
     hasTouch: true,
     geolocation: { latitude: 45.0275, longitude: -84.6748 },
-    permissions: ['geolocation'],
+    permissions: ['geolocation', ...(opts.permissions ?? [])],
   })
   if (opts.clockStart) await ctx.clock.install({ time: opts.clockStart })
   const page = await ctx.newPage()
-  await page.goto('/')
-  await page.getByRole('button', { name: /Live mode/ }).click()
+  await page.goto(opts.path ?? '/')
+  // An invite link opens the join screen directly; otherwise pick live mode on the landing page.
+  if (!opts.path) await page.getByRole('button', { name: /Live mode/ }).click()
   return { ctx, page }
 }
 
@@ -31,7 +32,7 @@ async function startNeighborhood(page: Page, name: string): Promise<string> {
   await page.getByLabel('Your name (shown to the group)').fill(name)
   await page.getByRole('button', { name: 'Create' }).click()
   await expect(page.getByText(/join code/).first()).toBeVisible({ timeout: 20_000 })
-  return (await page.locator('body').innerText()).match(/join code\s+([A-F0-9-]{36})/)![1]
+  return (await page.locator('body').innerText()).match(/[Jj]oin code:?\s+([A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4})/)![1]
 }
 
 async function join(page: Page, name: string, code: string, role: 'Resident' | 'Caregiver' | 'Neighbor') {
@@ -90,7 +91,9 @@ async function verify(denise: Page, jordan: Page) {
   await denise.getByRole('tab', { name: 'Neighbors' }).click()
   await denise.locator('section', { hasText: 'Jordan' }).getByRole('button', { name: 'Verify' }).click()
   await expect(jordan.getByText('Requests near you')).toBeVisible({ timeout: 30_000 })
-  await jordan.getByLabel('I can receive nearby wellness requests').check()
+  const optIn = jordan.getByLabel('I can receive nearby wellness requests')
+  await optIn.click()
+  await expect(optIn).toBeChecked() // saved locally first, so the box updates a moment later
   await denise.getByRole('tab', { name: 'Dashboard' }).click()
 }
 
@@ -255,4 +258,72 @@ test('Flood with the power on reaches the caregiver and captain (911 link blocke
   await maria.page.getByRole('button', { name: /Close this case/ }).click()
   await expect(walt.page.getByText(/You reported an emergency/)).toHaveCount(0, { timeout: 30_000 })
   expect(dialed).toEqual([])
+})
+
+test('invite link + opt-in at join; verification never undoes the opt-in', async ({ browser }) => {
+  const denise = await phone(browser, { permissions: ['clipboard-read', 'clipboard-write'] })
+  const code = await startNeighborhood(denise.page, 'Denise')
+  expect(code).toMatch(/^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/)
+  // Share falls back to copying the link when the browser has no share sheet.
+  await denise.page.getByRole('button', { name: 'Share invite link' }).click()
+  await expect(denise.page.getByText('Invite link copied. Paste it in a text message.')).toBeVisible()
+  const link = await denise.page.evaluate(() => navigator.clipboard.readText())
+  expect(link).toContain(`/?join=${code}`)
+  await denise.page.getByRole('button', { name: 'Copy code' }).click()
+  await expect(denise.page.getByText('Code copied.')).toBeVisible()
+
+  // Jordan opens the link: the join screen opens with the code filled in.
+  const jordan = await phone(browser, { path: new URL(link).pathname + new URL(link).search })
+  await expect(jordan.page.getByLabel('Join code')).toHaveValue(code)
+  await jordan.page.getByLabel('Your name (shown to the group)').fill('Jordan')
+  await jordan.page.getByLabel(/Neighbor/).check()
+  await jordan.page.getByLabel(/I can receive nearby wellness requests/).check()
+  await jordan.page.getByRole('button', { name: 'Join', exact: true }).click()
+  await expect(jordan.page.getByText(/hasn't verified you/)).toBeVisible({ timeout: 20_000 })
+  expect(new URL(jordan.page.url()).searchParams.has('join')).toBe(false)
+
+  // Denise verifies right away. Her phone's copy of Jordan's profile may be stale;
+  // that must not undo his opt-in (it used to).
+  await denise.page.getByRole('tab', { name: 'Neighbors' }).click()
+  await denise.page.locator('section', { hasText: 'Jordan' }).getByRole('button', { name: 'Verify' }).click()
+  await expect(jordan.page.getByText(/You won't get wellness-check requests yet/)).toHaveCount(0, { timeout: 30_000 })
+  await expect(jordan.page.getByLabel('I can receive nearby wellness requests')).toBeChecked()
+
+  // Jordan turns it off and on again right after; the verification survives.
+  const optIn = jordan.page.getByLabel('I can receive nearby wellness requests')
+  await optIn.click()
+  await expect(optIn).not.toBeChecked()
+  await optIn.click()
+  await expect(optIn).toBeChecked()
+  await jordan.page.waitForTimeout(3000)
+  await jordan.page.reload()
+  await expect(jordan.page.getByLabel('I can receive nearby wellness requests')).toBeChecked({ timeout: 20_000 })
+  await expect(jordan.page.getByText(/You won't get wellness-check requests yet/)).toHaveCount(0)
+  const row = (await api(jordan.page, 'GET', '/rest/v1/members?select=verified,opted_in_wellness&display_name=eq.Jordan')).body[0]
+  expect(row).toEqual({ verified: true, opted_in_wellness: true })
+})
+
+test('leave-by in live mode: assumed travel without a place, then the captain\'s place', async ({ browser }) => {
+  const denise = await phone(browser)
+  const code = await startNeighborhood(denise.page, 'Denise')
+  const walt = await phone(browser)
+  await join(walt.page, 'Walt T.', code, 'Resident')
+  await expect(walt.page.getByText('Welcome, Walt T.')).toBeVisible({ timeout: 20_000 })
+  const maria = await phone(browser)
+  await join(maria.page, 'Maria', code, 'Caregiver')
+  await setUpWalt(maria.page, walt.page)
+  await walt.page.getByRole('button', { name: 'My power is out' }).click()
+  await expect(walt.page.getByText('Leave by (estimate)')).toBeVisible()
+  await expect(walt.page.getByText(/No place with power is set in Porchlight yet/)).toBeVisible()
+
+  // The captain adds a confirmed place; Walt's leave-by now names it.
+  await denise.page.getByRole('button', { name: 'Add a place with power' }).click()
+  await denise.page.getByLabel('Name').fill('Public library')
+  await denise.page.getByRole('button', { name: 'Save place' }).click()
+  await expect(denise.page.getByText('Public library')).toBeVisible()
+  await expect(walt.page.getByText(/Nearest place with power: Public library/)).toBeVisible({ timeout: 30_000 })
+
+  // Removing it syncs too.
+  await denise.page.getByRole('button', { name: 'Remove Public library' }).click()
+  await expect(walt.page.getByText(/No place with power is set in Porchlight yet/)).toBeVisible({ timeout: 30_000 })
 })

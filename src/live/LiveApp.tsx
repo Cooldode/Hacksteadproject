@@ -20,6 +20,8 @@ import { isNetworkError, startSync } from '../sync/sync'
 import { SetupForm } from '../features/caregiver/SetupForm'
 import { clearSession, loadSession, type LiveSession } from './session'
 import { JoinScreen } from './JoinScreen'
+import { inviteLink } from './joinCode'
+import { formatClock } from '../lib/time'
 
 export default function LiveApp() {
   const { setScreen } = useApp()
@@ -50,12 +52,17 @@ function LiveSessionView({ session, onLeave }: { session: LiveSession; onLeave: 
   const now = useNow(1000)
   const [inviteMessage, setInviteMessage] = useState<string | null>(null)
   const [renewing, setRenewing] = useState(false)
-  const data = useLiveQuery(() => loadGroupData(db, session.groupId), [db, session.groupId])
+  const loaded = useLiveQuery(() => loadGroupData(db, session.groupId), [db, session.groupId])
+  // Live mode uses only places the block captain added. Fictional demo places never appear here.
+  const data = useMemo(() => (loaded ? { ...loaded, places: loaded.places.filter((p) => !p.is_sample) } : undefined), [loaded])
   const me = data?.members.find((m) => m.id === session.memberId)
 
   // A resident's phone reports "last seen" for their household.
   const residentHousehold = data?.households.find((h) => h.resident_member_id === session.memberId)?.id ?? null
-  useEffect(() => startSync({ db, groupId: session.groupId, heartbeatHouseholdId: residentHousehold }), [db, session.groupId, residentHousehold])
+  useEffect(
+    () => startSync({ db, groupId: session.groupId, heartbeatHouseholdId: residentHousehold, memberId: session.memberId }),
+    [db, session.groupId, residentHousehold, session.memberId],
+  )
 
   const memberId = session.memberId
   const groupId = session.groupId
@@ -82,8 +89,7 @@ function LiveSessionView({ session, onLeave }: { session: LiveSession; onLeave: 
     [db, groupId, memberId],
   )
 
-  // The live test database has no verified destination availability feed.
-  const group = useMemo(() => (data ? buildGroupModel({ ...data, places: [] }, now, DEFAULT_CONFIG, liveLastSeen) : null), [data, now])
+  const group = useMemo(() => (data ? buildGroupModel(data, now, DEFAULT_CONFIG, liveLastSeen) : null), [data, now])
 
   if (!data || !group || !me) {
     return (
@@ -102,7 +108,7 @@ function LiveSessionView({ session, onLeave }: { session: LiveSession; onLeave: 
     try {
       const { data: code, error } = await supabase().rpc('renew_group_invitation', { gid: groupId })
       if (error) throw error
-      setInviteMessage(`New invitation, valid for 24 hours: ${code}`)
+      setInviteMessage(`New code, valid for 24 hours: ${code}. The old code and link no longer work.`)
     } catch {
       setInviteMessage('Could not renew the invitation. Check your connection and try again.')
     } finally {
@@ -120,11 +126,16 @@ function LiveSessionView({ session, onLeave }: { session: LiveSession; onLeave: 
         <div role="region" aria-label="Your neighborhood" className="border-b border-night-800 bg-night-900 px-4 py-2 text-sm text-night-400">
           {data.group.name} · {me.display_name} ({me.role})
           {me.role === 'captain' && (
-            <div>
-              <p className="break-all">Join code <span className="font-mono font-bold text-porch-200">{data.group.join_code}</span> · valid for 24 hours after issue</p>
-              <Button size="sm" disabled={renewing} onClick={() => void renewInvite()}>Renew invitation</Button>
-              {inviteMessage && <p role="status" className="break-all">{inviteMessage}</p>}
-            </div>
+            <InviteBar
+              code={data.group.join_code}
+              expiresAt={data.group.join_code_expires_at ?? null}
+              now={now}
+              groupName={data.group.name}
+              renewing={renewing}
+              onRenew={() => void renewInvite()}
+              message={inviteMessage}
+              setMessage={setInviteMessage}
+            />
           )}
         </div>
       }
@@ -156,6 +167,58 @@ function ResidentLink({ ctx }: { ctx: ViewCtx }) {
       </Button>
       <Call911Bar />
       {ctx.data.households.length === 0 && <EmptyState>No households in this neighborhood yet.</EmptyState>}
+    </div>
+  )
+}
+
+/** The captain's invitation: the code to read out, plus a link that fills it in for people. */
+function InviteBar(props: {
+  code: string
+  expiresAt: number | null
+  now: number
+  groupName: string
+  renewing: boolean
+  onRenew: () => void
+  message: string | null
+  setMessage: (m: string | null) => void
+}) {
+  const { code, expiresAt, now, groupName, renewing, onRenew, message, setMessage } = props
+  const link = inviteLink(code)
+  const expired = expiresAt != null && expiresAt <= now
+  const share = async () => {
+    const text = `Join ${groupName} on Porchlight (fictional test data). Code: ${code}`
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Porchlight invitation', text, url: link })
+        return
+      }
+    } catch (e) {
+      if ((e as { name?: string })?.name === 'AbortError') return // the person closed the share sheet
+    }
+    await copy(link, 'Invite link copied. Paste it in a text message.')
+  }
+  const copy = async (value: string, done: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      setMessage(done)
+    } catch {
+      setMessage(`Copy this: ${value}`)
+    }
+  }
+  return (
+    <div className="mt-1 space-y-1">
+      <p>
+        Join code <span className="font-mono text-base font-bold tracking-wider text-porch-200">{code}</span>
+        {expiresAt != null && (
+          <span className={expired ? 'text-red-300' : ''}> · {expired ? 'expired, renew it' : `works until ${formatClock(expiresAt)}`}</span>
+        )}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={expired} onClick={() => void share()}>Share invite link</Button>
+        <Button size="sm" variant="secondary" disabled={expired} onClick={() => void copy(code, 'Code copied.')}>Copy code</Button>
+        <Button size="sm" variant="secondary" disabled={renewing} onClick={onRenew}>{renewing ? 'Renewing…' : 'New code'}</Button>
+      </div>
+      {message && <p role="status" className="break-all">{message}</p>}
     </div>
   )
 }
