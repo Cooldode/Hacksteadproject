@@ -325,8 +325,8 @@ export function buildSeed(start: number): SeedData {
       kind,
       category,
       text,
-      coarse_lat: m.coarse_lat ?? DEMO_CENTER.lat,
-      coarse_lng: m.coarse_lng ?? DEMO_CENTER.lng,
+      coarse_lat: m.coarse_lat ?? coarsen(DEMO_CENTER.lat),
+      coarse_lng: m.coarse_lng ?? coarsen(DEMO_CENTER.lng),
       status: 'open',
       claimed_by: null,
     }
@@ -337,6 +337,14 @@ export function buildSeed(start: number): SeedData {
     post('linh-bottles', 'linh', 'need', 'food_water', 'Baby bottles: anyone with a gas stove who could warm a few if the power goes out?', 40),
     post('luis-ice', 'luis', 'need', 'medical', 'Need ice or a freezer spot for insulin cooler packs if this lasts more than a day.', 25),
     post('ahmed-cpr', 'ahmed', 'offer', 'medical', 'CPR and first-aid trained. Happy to do wellness checks on Birch Hollow.', 15),
+    // Winter-specific examples (all fictional).
+    post('maria-path', 'maria', 'need', 'transport', "Dad's driveway drifted shut. An ambulance or oxygen delivery couldn't reach his door tonight. Could someone help shovel a path?", 110),
+    post('jordan-blower', 'jordan', 'offer', 'transport', 'Snowblower. I can clear driveways and front walks in the morning so emergency vehicles can get in.', 100),
+    post('sam-4wd', 'sam', 'offer', 'transport', 'Pickup with 4WD and snow tires. Can drive people to the warming center or pick up prescriptions.', 85),
+    post('luis-salt', 'luis', 'need', 'supplies', 'Front steps are a sheet of ice. Could anyone spare a bag of salt or sand?', 60),
+    post('denise-co', 'denise', 'offer', 'supplies', 'New battery-powered carbon monoxide alarms (still boxed) for anyone running a generator or kerosene heater.', 50),
+    post('paula-pipe', 'paula', 'need', 'other', "Pipe burst in the basement after the furnace quit. Can someone help me find and shut off the main water valve?", 35),
+    post('ahmed-blankets', 'ahmed', 'offer', 'warmth', 'Spare sleeping bags and wool blankets. I can drop them off; just ask.', 10),
   ]
 
   return { group, households, privates, sources, contacts, members, posts, places, heartbeats, events: [] }

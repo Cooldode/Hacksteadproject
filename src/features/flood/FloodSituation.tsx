@@ -296,6 +296,7 @@ export function FloodSituation({ ctx }: { ctx: ViewCtx }) {
               <li>Move to higher ground now.</li>
               <li>Do not walk or drive through floodwater. Turn Around, Don&apos;t Drown.</li>
               <li>Stay away from downed power lines and electrical wires.</li>
+              <li>Winter: if a frozen pipe burst, shut off the water at the main valve if you can reach it without going into standing water.</li>
               <li>Stay on the line with 911 until they tell you what to do.</li>
             </ul>
             <Button className="mt-3 w-full" onClick={closeAll}>
